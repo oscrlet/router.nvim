@@ -1,0 +1,73 @@
+local stack = require("router.stack")
+
+describe("router.stack", function()
+  before_each(function() stack.reset() end)
+
+  it("starts empty", function()
+    assert.equals(0, stack.depth())
+    assert.is_nil(stack.top())
+  end)
+
+  it("push / top / depth track frames", function()
+    stack.push("a", { x = 1 }, nil)
+    stack.push("b", { x = 2 }, { prompt = "p" })
+    assert.equals(2, stack.depth())
+    local top = stack.top()
+    assert.equals("b", top.id)
+    assert.same({ prompt = "p" }, top.picker_snapshot)
+  end)
+
+  it("ctx_snapshot is a deep copy independent from caller ctx", function()
+    local ctx = { search = { dirs = { "/tmp" } } }
+    stack.push("a", ctx, nil)
+    ctx.search.dirs[1] = "/mutated"
+    table.insert(ctx.search.dirs, "/extra")
+    local snap = stack.top().ctx_snapshot
+    assert.equals("/tmp", snap.search.dirs[1])
+    assert.equals(1, #snap.search.dirs)
+  end)
+
+  it("pop returns last frame and shrinks", function()
+    stack.push("a", {}, nil)
+    stack.push("b", {}, nil)
+    local popped = stack.pop()
+    assert.equals("b", popped.id)
+    assert.equals(1, stack.depth())
+  end)
+
+  it("replace_top swaps top frame in place", function()
+    stack.push("a", {}, { prompt = "p1" })
+    stack.replace_top("b", { ns = { k = 1 } }, { prompt = "p2" })
+    assert.equals(1, stack.depth())
+    assert.equals("b", stack.top().id)
+    assert.equals("p2", stack.top().picker_snapshot.prompt)
+  end)
+
+  it("replace_top on empty stack pushes", function()
+    stack.replace_top("a", {}, nil)
+    assert.equals(1, stack.depth())
+    assert.equals("a", stack.top().id)
+  end)
+
+  it("update_top_picker_snapshot mutates only the top", function()
+    stack.push("a", {}, { prompt = "p1" })
+    stack.push("b", {}, { prompt = "p2" })
+    stack.update_top_picker_snapshot({ prompt = "p2-new" })
+    assert.equals("p2-new", stack.top().picker_snapshot.prompt)
+    assert.equals("p1", stack.frames[1].picker_snapshot.prompt)
+  end)
+
+  it("breadcrumb_ids returns ids in push order", function()
+    stack.push("root", {}, nil)
+    stack.push("git", {}, nil)
+    stack.push("git_log", {}, nil)
+    assert.same({ "root", "git", "git_log" }, stack.breadcrumb_ids())
+  end)
+
+  it("reset clears all frames", function()
+    stack.push("a", {}, nil)
+    stack.push("b", {}, nil)
+    stack.reset()
+    assert.equals(0, stack.depth())
+  end)
+end)

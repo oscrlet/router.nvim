@@ -1,0 +1,8 @@
+/.luarc.json
+*.swp
+.DS_Store
+RALPH_PROGRESS.md
+BLOCKED.md
+
+# superpowers process docs live outside the repo (~/Documents/nvim-picker-stack)
+docs/superpowers/
