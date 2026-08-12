@@ -19,7 +19,9 @@ local function fresh()
       package.loaded[k] = nil
     end
   end
-  return require("router")
+  local router = require("router")
+  require("router.config").setup({ backend = "volt" })
+  return router
 end
 
 describe("router.go_back stack-bottom abort (RB-04)", function()

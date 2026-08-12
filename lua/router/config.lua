@@ -35,7 +35,8 @@ M.defaults = {
     flat_toggle  = "<C-r>",
   },
 
-  -- Picker backend. "snacks" (default) drives Snacks.picker.pick;
+  -- Picker backend. A table with pick(opts) is used directly (recommended
+  -- for composition roots). "snacks" (default) drives Snacks.picker.pick;
   -- "volt" routes through the volt-picker.nvim plugin (volt-rendered) via
   -- router_adapter and now drives snacks's own row formatters (tree /
   -- lsp_symbol / git_status / diagnostics / …) so source coverage matches

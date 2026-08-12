@@ -4,9 +4,8 @@
 -- — volt here), not snacks. Clipboard is prepended as a special item because
 -- the yank-ring is a custom router node, not a snacks source.
 --
--- Fallback sources (window/state-bound, incompatible with volt's headless
--- finder model) are opened directly via Snacks.picker rather than volt.
--- The picker module owns the authoritative FALLBACK_SOURCES set.
+-- Backend-specific source compatibility is handled by the configured
+-- backend's optional open_source capability.
 
 -- snacks meta sources that enumerate other catalogs — recursive/useless here.
 local SKIP = {
@@ -72,22 +71,10 @@ return {
 
           -- Check if this source is in volt's fallback set (window/state-bound
           -- sources that must open the real Snacks.picker, not volt).
-          local ok_p, Picker = pcall(require, "volt-picker")
-          local is_fallback = ok_p
-              and type(Picker.FALLBACK_SOURCES) == "table"
-              and Picker.FALLBACK_SOURCES[name] == true
-
           vim.schedule(function()
-            if is_fallback then
-              -- Delegate to the real interactive snacks picker.
-              if type(_G.Snacks) == "table" and type(_G.Snacks.picker) == "function" then
-                _G.Snacks.picker(name)
-              else
-                vim.notify("router: fallback source '" .. name
-                  .. "' requires Snacks.picker (not loaded)", vim.log.levels.WARN)
-              end
-            else
-              require("router.backend").pick({ source = name, title = name })
+            local backend = require("router.backend")
+            if backend.capability("open_source", name) == nil then
+              backend.pick({ source = name, title = name })
             end
           end)
         end

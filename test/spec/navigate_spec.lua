@@ -23,6 +23,7 @@ local function fresh()
   })
   _G.Snacks.picker.pick = _G.Snacks.picker.pick or function(_) end
   local r = require("router")
+  require("router.config").setup({ backend = "volt" })
   -- stub renderer so navigate's apply does not draw a real picker
   package.loaded["router.renderer"] = {
     show = function() end,

@@ -22,6 +22,7 @@ local function fresh()
   })
   _G.Snacks.picker.pick = _G.Snacks.picker.pick or function(_) end
   local r = require("router")
+  require("router.config").setup({ backend = "volt" })
   local tree = require("router.tree")
   tree.register_node("alpha", { title = "Alpha", source = "grep" })
   return r, tree

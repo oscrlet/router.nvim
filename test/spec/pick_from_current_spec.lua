@@ -19,6 +19,7 @@ local function fresh()
     end
   end
   local r = require("router")
+  require("router.config").setup({ backend = "volt" })
   r.setup({ entry_command = "RouterPickFromCurrent", entry_keymap = nil })
   return r, require("router.renderer")
 end
@@ -37,6 +38,7 @@ end
 -- synthetic pick-from-current / change_scope built-ins exactly as before.
 local function capture_menu(renderer, ...)
   local cap = {}
+  require("router.config").get().backend = "volt"
   package.loaded["volt-picker"] = package.loaded["volt-picker"] or {}
   package.loaded["volt-picker"].is_alive = function() return true end
   package.loaded["volt-picker"].new_subpicker = function(parent_id, spec)
@@ -44,6 +46,7 @@ local function capture_menu(renderer, ...)
     return 1
   end
   renderer.show_action_menu(...)
+  require("router.config").get().backend = "snacks"
   return cap.spec
 end
 
@@ -210,6 +213,7 @@ end)
 -- overrides which moved to the picker).
 local function drive_narrow(renderer, r, parent_node_id, filtered)
   local cap = {}
+  require("router.config").get().backend = "volt"
   package.loaded["volt-picker"] = package.loaded["volt-picker"] or {}
   package.loaded["volt-picker"].is_alive = function() return true end
   package.loaded["volt-picker"].active_view_id = function() return 1 end

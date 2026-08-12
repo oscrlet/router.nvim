@@ -9,7 +9,8 @@ local function fresh()
     if k == "router" or k:sub(1, 7) == "router." then package.loaded[k] = nil end
   end
   local r = require("router")
-  r.setup({ entry_command = "RouterInplaceSpec", entry_keymap = nil, explore_command = "" })
+  require("router.config").setup({ backend = "volt" })
+  r.setup({ backend = "volt", entry_command = "RouterInplaceSpec", entry_keymap = nil, explore_command = "" })
   require("router.subtrees").register_all()
   return r
 end

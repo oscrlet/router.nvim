@@ -1,23 +1,63 @@
 -- router/backend.lua — picker-backend dispatcher.
 --
 -- The renderer hands a snacks-shaped opts table to `M.pick(opts)`. We
--- route it to one of two implementations:
+-- route it to an injected object, a registered implementation, or one of
+-- the two compatibility implementations:
 --
 --   "snacks" (default)
 --     ↳ Snacks.picker.pick(opts) unchanged.
 --
 --   "volt"
---     ↳ converts to volt picker's adapter shape and calls
---       require("volt-picker.router_adapter")._open_from_snacks_opts(opts).
+--     ↳ delegates concrete plugin discovery to router.backends.volt.
 --       Nodes that depend on snacks-only opts (custom previewer fn,
 --       layout overrides we haven't translated yet, multi-select cb,
 --       etc.) fall back to snacks with a one-time warning so the
 --       router stays useful while the adapter catches up.
 --
--- `M.pick_used_backend(opts) -> "snacks" | "volt"` is the actual
+-- `M.pick_used_backend(opts)` reports the actual backend name
 -- backend selected for these opts after any compatibility fallback.
 
 local M = {}
+local registered = {}
+
+function M.register(name, implementation)
+  assert(type(name) == "string" and name ~= "", "backend name must be a non-empty string")
+  assert(type(implementation) == "table" and type(implementation.pick) == "function",
+    "backend must provide pick(opts)")
+  registered[name] = implementation
+  return implementation
+end
+
+local function snacks_backend()
+  return { name = "snacks", pick = function(opts)
+    local Snacks = _G.Snacks or require("snacks")
+    assert(Snacks and Snacks.picker, "[router] snacks.picker not available")
+    return Snacks.picker.pick(opts)
+  end }
+end
+
+function M.resolve(selected)
+  selected = selected or "snacks"
+  if type(selected) == "table" then
+    assert(type(selected.pick) == "function", "backend must provide pick(opts)")
+    return selected
+  end
+  assert(type(selected) == "string", "backend must be an object or registered name")
+  if registered[selected] then return registered[selected] end
+  if selected == "snacks" then return snacks_backend() end
+  if selected == "volt" then return require("router.backends.volt") end
+  error(("unknown router backend %q; register it first"):format(selected))
+end
+
+function M.current()
+  return M.resolve(require("router.config").get().backend)
+end
+
+function M.capability(name, ...)
+  local fn = M.current()[name]
+  if type(fn) ~= "function" then return nil end
+  return fn(...)
+end
 
 -- Status-chip icons (volt backend). Identity via SHAPE, not colour — the
 -- chips render flat (one hl), so the glyph is what tells a breadcrumb apart at
@@ -396,38 +436,42 @@ function M.pick(opts)
   local cfg = require("router.config").get()
   local backend = (cfg and cfg.backend) or "snacks"
 
+  -- Public injection seam: applications may supply a backend object instead
+  -- of asking Router to locate a plugin by name.  The object receives the
+  -- same snacks-shaped picker opts produced by the renderer, which keeps the
+  -- Router core independent of the concrete picker implementation.
+  if type(backend) == "table" or registered[backend] then
+    return M.resolve(backend).pick(opts)
+  end
+
   if backend == "volt" then
     local can, reason = volt_can_handle(opts)
     if can then
-      local ok, adapter = pcall(require, "volt-picker.router_adapter")
-      if not ok or not adapter or not adapter._open_from_snacks_opts then
-        notify_fallback("volt picker not installed")
-      else
-        local tr = translate(opts)
-        return adapter._open_from_snacks_opts(opts, tr)
-      end
+      local adapter = require("router.backends.volt")
+      local result, adapter_reason = adapter.pick(opts)
+      if adapter_reason then notify_fallback(adapter_reason) else return result end
     else
       notify_fallback(reason or "unknown reason")
     end
   end
 
   -- Default / fallback path: snacks.
-  local Snacks = _G.Snacks or require("snacks")
-  if not Snacks or not Snacks.picker then
-    vim.notify("[router] snacks.picker not available", vim.log.levels.ERROR)
-    return nil
-  end
-  return Snacks.picker.pick(opts)
+  if backend ~= "snacks" then return M.resolve(backend).pick(opts) end
+  return M.resolve("snacks").pick(opts)
 end
 
 function M.pick_used_backend(opts)
   local cfg = require("router.config").get()
+  if type(cfg and cfg.backend) == "table" then
+    return cfg.backend.name or "custom"
+  end
+  if registered[cfg and cfg.backend] then return cfg.backend end
   if (cfg and cfg.backend) ~= "volt" then return "snacks" end
   local can = volt_can_handle(opts)
   if not can then return "snacks" end
-  local ok = pcall(require, "volt-picker.router_adapter")
-  return ok and "volt" or "snacks"
+  return require("router.backends.volt").available() and "volt" or "snacks"
 end
 
 M._translate = translate  -- exposed for spec coverage
+M._volt_can_handle = volt_can_handle -- compatibility adapter seam
 return M

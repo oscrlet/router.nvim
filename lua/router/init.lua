@@ -135,13 +135,7 @@ function M._chrome_refresh() end
 -- a plain reset + refocus rather than blowing up.
 local function teardown_to_origin()
   local origin_win = M._origin_win
-  local ok_pk, picker = pcall(require, "volt-picker")
-  if ok_pk and picker and type(picker.active_view) == "function" then
-    local view = picker.active_view()
-    if view and type(picker.destroy) == "function" then
-      pcall(picker.destroy, view, "abort")
-    end
-  end
+  pcall(require("router.backend").capability, "abort")
   stack.reset()
   M.ctx = ctx_mod.new()
   if origin_win and vim.api.nvim_win_is_valid(origin_win) then
@@ -210,12 +204,8 @@ end
 -- container hint for `open` (fresh when nothing is up, reuse otherwise).
 -- Lazy + pcall (load-cycle / picker-absent safe); defaults to false.
 local function view_is_alive()
-  local ok_pk, picker = pcall(require, "volt-picker")
-  if ok_pk and picker and type(picker.is_alive) == "function" then
-    local ok, alive = pcall(picker.is_alive)
-    return ok and alive == true
-  end
-  return false
+  local ok, alive = pcall(require("router.backend").capability, "is_alive")
+  return ok and alive == true
 end
 
 -- 阶段2 Commit 4: three-stage navigation transaction.
@@ -380,17 +370,11 @@ function M._render_narrow_subset(subset, from_id)
 
   -- picker_apply: hand the subset to the picker; it owns content-level
   -- two-state. source intentionally nil — the subset is already materialized.
-  local ok_pk, picker = pcall(require, "volt-picker")
-  if ok_pk and picker and type(picker.apply) == "function" then
-    local view_id = type(picker.active_view_id) == "function"
-      and picker.active_view_id() or nil
-    picker.apply(
-      view_id,
-      nil,                                   -- source: subset is self-contained
-      { subset = subset, from_id = from_id, status = status },
-      { prompt = "" },
-      M._last_frame_ctx)
-  else
+  local applied = require("router.backend").capability("apply_narrow", {
+    subset = subset, from_id = from_id, status = status,
+    snapshot = { prompt = "" }, frame_ctx = M._last_frame_ctx,
+  })
+  if applied == nil then
     log("narrow: picker.apply unavailable", vim.log.levels.ERROR)
   end
 end
@@ -428,18 +412,10 @@ end
 -- survives (RB-06/07/10). router owns the menu view id for lifecycle.
 -- nav fields: to_id (parent), items, format, keys, on_choice.
 function M._open_menu(nav)
-  local ok_pk, picker = pcall(require, "volt-picker")
   -- 用户决策 2026-06-01: action/scope 菜单渲染回退为完整 styled volt picker
   -- (matcher 模糊 + 主样式) — 优先 picker.new_menu;picker 侧未更新时回退
   -- new_subpicker 轻量浮层。两者同契约(items/format/title/keys/on_choice/
   -- on_dismiss),菜单仍不进栈、不 clobber 父 view。
-  local open_menu = ok_pk and picker
-    and (type(picker.new_menu) == "function" and picker.new_menu
-      or (type(picker.new_subpicker) == "function" and picker.new_subpicker))
-  if not open_menu then
-    log("menu: picker.new_menu/new_subpicker unavailable", vim.log.levels.ERROR)
-    return
-  end
   -- overlay_spec follows the finalized contract (charter §8.7.1, SHA 92738d3):
   -- items/format/on_choice required; title/keys/on_dismiss optional. The
   -- picker guarantees "destroy overlay float THEN call on_choice" and owns
@@ -464,7 +440,11 @@ function M._open_menu(nav)
       M._dispatch_close(reason or "dismissed_overlay")
     end,
   }
-  M._menu_view_id = open_menu(nav.to_id, overlay_spec)
+  M._menu_view_id = require("router.backend").capability(
+    "open_menu", nav.to_id, overlay_spec)
+  if M._menu_view_id == nil then
+    log("menu: backend open_menu unavailable", vim.log.levels.ERROR)
+  end
 end
 
 -- 阶段2 Commit 7 (Q5): dive is a first-class navigate kind. The navigation
@@ -546,6 +526,7 @@ function M.go_back()
 end
 
 function M.abort()
+  pcall(require("router.backend").capability, "abort")
   stack.reset()
   M.ctx = ctx_mod.new()
 end
@@ -658,6 +639,13 @@ end
 
 function M.register_subtree(name, spec)
   tree.register_subtree(name, spec)
+end
+
+--- Register a named picker backend for use with setup({ backend = name }).
+--- The backend must provide pick(opts), where opts is Router's public
+--- snacks-shaped picker specification.
+function M.register_backend(name, backend)
+  return require("router.backend").register(name, backend)
 end
 
 function M.register_source(spec)
@@ -810,6 +798,7 @@ end
 
 function M.setup(user)
   local cfg = config.setup(user)
+  require("router.backend").resolve(cfg.backend)
   unregister_entry()
   register_entry(cfg)
   -- Global premium-chrome hook on Snacks.picker.pick so pickers

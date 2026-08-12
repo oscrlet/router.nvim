@@ -19,7 +19,9 @@ local function fresh()
       package.loaded[k] = nil
     end
   end
-  return require("router")
+  local router = require("router")
+  require("router.config").setup({ backend = "volt" })
+  return router
 end
 
 describe("router._dispatch_close (Commit 1, reason skeleton)", function()

@@ -315,10 +315,9 @@ require("router").setup({
     "files", "search", "git", "lsp", "buffers",
     "clipboard", "diagnostics", "help", "utility",
   },
-  -- Rendering backend. "snacks" (default) drives Snacks.picker.pick and
-  -- needs nothing beyond snacks. "volt" routes through volt-picker.nvim
-  -- for the fully-styled UI. See "Backend" below.
-  backend             = "snacks",     -- "snacks" | "volt"
+  -- Rendering backend. Prefer injecting an object with pick(opts) from the
+  -- application composition root. "snacks" and "volt" remain compatible.
+  backend             = "snacks",     -- backend object | registered name
   keys = {
     action_menu = "<C-a>",
     go_back     = "<C-h>",
@@ -381,7 +380,45 @@ require("router").setup({
 
 ### Backend (rendering)
 
-router renders through one of two backends, switched with `backend`:
+Router accepts a backend object directly. This is the recommended form for
+applications that compose Router with a picker implementation:
+
+```lua
+local picker_backend = {
+  name = "my-picker",
+  pick = function(opts)
+    return require("my-picker").open(opts)
+  end,
+}
+
+require("router").setup({ backend = picker_backend })
+```
+
+Named backends can also be registered before setup:
+
+```lua
+local router = require("router")
+router.register_backend("my-picker", picker_backend)
+router.setup({ backend = "my-picker" })
+```
+
+`pick(opts)` receives the same Snacks-shaped public picker specification that
+Router's renderer produces. Router also keeps two string backends for backward
+compatibility:
+
+Backends may additionally implement these optional capabilities:
+
+| Capability | Contract | Missing / return behavior |
+| --- | --- | --- |
+| `is_alive()` | Return `true` when an existing picker view can be reused. | Missing, `nil`, or `false` selects a fresh container. |
+| `abort()` | Tear down the backend's active view synchronously. | Missing is a no-op; Router still resets its stack and context. |
+| `apply_narrow(spec)` | Apply `spec.subset` in place; `spec` also carries `from_id`, `status`, `snapshot`, and `frame_ctx`. Return non-`nil` when applied. | Missing or `nil` leaves the narrowed Router frame recorded and emits an unavailable notification. |
+| `open_menu(parent_id, spec)` | Open a transient menu and return its view id/handle. | Missing or `nil` leaves the parent intact and emits an unavailable notification. |
+| `open_source(name)` | Handle a backend-specific source directly and return `true`; return `nil`/`false` to decline it. | Missing or declined falls through to ordinary `pick({ source = name })`. |
+
+Router never locates a concrete picker from its core navigation or tree
+modules. An unknown string backend is an error during `setup`, so misspellings
+cannot silently select Snacks.
 
 - **`snacks`** (default) — drives `Snacks.picker.pick` directly. This is the
   whole dependency; **`volt-picker.nvim` is not required**.
