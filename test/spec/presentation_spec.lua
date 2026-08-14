@@ -306,6 +306,7 @@ describe("router preview presentation state", function()
       if hint.action then actions[hint.action] = hint end
     end
     assert.is_not_nil(actions.toggle_preview)
+    assert.equals("Preview off", actions.toggle_preview.label)
     assert.is_nil(actions.cycle_allocation)
     assert.is_not_nil(actions.toggle_focus)
     assert.equals("List", actions.toggle_focus.label)
@@ -338,6 +339,16 @@ describe("router preview presentation state", function()
       list_render = "normal",
       focus = "list",
     }, router.stack_snapshot()[1].picker_snapshot.presentation)
+
+    router.update_presentation({ preview = { visible = true }, focus = "list" })
+    result = translated.on_presentation_context({
+      mode = "single", dual = false, focusable = true,
+    })
+    actions = {}
+    for _, hint in ipairs(result.hints.items) do
+      if hint.action then actions[hint.action] = hint end
+    end
+    assert.equals("Preview", actions.toggle_preview.label)
   end)
 
   it("projects Router-owned allocation density through the action callback", function()

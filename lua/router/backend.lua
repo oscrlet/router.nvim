@@ -473,9 +473,17 @@ local function translate(opts)
           local visible = presentation.preview.visible == true
           local toggle_key = presentation_keys.toggle_preview
           if toggle_key and toggle_key ~= "" then
+            local toggle_label
+            if not visible then
+              toggle_label = "Preview on"
+            elseif not dual and presentation.focus ~= "preview" then
+              toggle_label = "Preview"
+            else
+              toggle_label = "Preview off"
+            end
             hint_items[#hint_items + 1] = {
               key = toggle_key,
-              label = visible and "Preview off" or "Preview on",
+              label = toggle_label,
               group = "VIEW",
               action = "toggle_preview",
             }
