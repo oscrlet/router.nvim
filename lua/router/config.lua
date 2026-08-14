@@ -95,6 +95,16 @@ M.defaults = {
     -- continue to work unchanged.
   },
 
+  -- Non-focusable action grammar rendered by capable backends. Compact mode
+  -- shows keycaps only; labels remain available to expanded/help surfaces.
+  hints = {
+    placement = "bottom", -- "left" | "context" | "top" | "bottom" | "hidden"
+    mode = "compact",     -- "compact" | "contextual"
+    toggle_key = "<C-b>", -- compact suffixes ↔ right-aligned descriptions
+    cell_aspect = 2.0,
+    icon_rows = 3,
+  },
+
   -- Picker color preset. Affects only the chip-related groups and the
   -- optional Scope-2 selection / match groups; the Telescope-derived
   -- frame groups (Input/List/Preview bg / border / title) are

@@ -425,6 +425,50 @@ local function translate(opts)
         return menu_fn(bridge)
       end
     end
+
+    -- Semantic Hint Bar model. Router owns capability/order/labels; the
+    -- backend only decides how this non-focusable region is rendered.
+    local hints_cfg = (require("router.config").get().hints or {})
+    if hints_cfg.placement ~= "hidden" then
+      local hint_items = {}
+      if hints_cfg.toggle_key and hints_cfg.toggle_key ~= "" then
+        hint_items[#hint_items + 1] = {
+          key = hints_cfg.toggle_key, label = "Hints", group = "VIEW",
+          action = "toggle_labels",
+        }
+      end
+      if menu_fn and menu_key and menu_key ~= "" then
+        hint_items[#hint_items + 1] = {
+          key = menu_key, label = "Actions", group = "ITEM",
+        }
+      end
+      table.sort(mapped, function(a, b) return tostring(a.key) < tostring(b.key) end)
+      for _, action in ipairs(mapped) do
+        hint_items[#hint_items + 1] = {
+          key = action.key, label = action.desc, group = "ITEM",
+        }
+      end
+      local back_key = name_to_key.router_go_back
+      if back_key and back_key ~= "" then
+        hint_items[#hint_items + 1] = { key = back_key, label = "Back", group = "NAV" }
+      end
+      if #hint_items > 0 then
+        out.hints = {
+          placement = hints_cfg.placement or "bottom",
+          mode = hints_cfg.mode or "compact",
+          toggle_key = hints_cfg.toggle_key,
+          cell_aspect = hints_cfg.cell_aspect,
+          icon_rows = hints_cfg.icon_rows,
+          items = hint_items,
+        }
+      end
+      if hints_cfg.placement == "context" and menu_fn and menu_key and menu_key ~= "" then
+        out.status.right = {
+          out.status.right,
+          { label = menu_key, kind = "alt", emphasis = "focus" },
+        }
+      end
+    end
   end
 
   return out
