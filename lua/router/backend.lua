@@ -152,6 +152,23 @@ local function translate(opts)
     and table.concat(layer, " > ")
     or  tostring(layer or "")
 
+  -- Router's public state uses a nested preview capability/visibility pair.
+  -- Volt's runtime projection is intentionally flat; keep that translation at
+  -- this adapter boundary so neither side has to own the other's schema.
+  local router_presentation = opts.presentation
+  local presentation_codec = require("router.presentation")
+  local volt_presentation = type(router_presentation) == "table"
+    and presentation_codec.to_backend(router_presentation) or nil
+  local volt_snapshot
+  if opts.pattern ~= nil or volt_presentation ~= nil then
+    volt_snapshot = {
+      pattern = opts.pattern,
+      presentation = vim.deepcopy(volt_presentation),
+    }
+  end
+
+  local build_runtime_hints
+
   local out = {
     title       = title_text,
     items       = opts.items,
@@ -163,7 +180,9 @@ local function translate(opts)
     cwd         = opts.cwd,
     dirs        = opts.dirs,
     live        = opts.live,
-    snapshot    = opts.pattern and { pattern = opts.pattern } or nil,
+    snapshot    = volt_snapshot,
+    presentation = vim.deepcopy(volt_presentation),
+    presentation_keys = vim.deepcopy(opts.presentation_keys),
     on_show     = opts.on_show,
     -- 阶段2 Commit 2: the picker reports a close reason; router decides abort
     -- vs keep. The old sequence-counter + 30ms deferred-abort dance is gone —
@@ -430,30 +449,75 @@ local function translate(opts)
     -- backend only decides how this non-focusable region is rendered.
     local hints_cfg = (require("router.config").get().hints or {})
     if hints_cfg.placement ~= "hidden" then
-      local hint_items = {}
-      if hints_cfg.toggle_key and hints_cfg.toggle_key ~= "" then
-        hint_items[#hint_items + 1] = {
-          key = hints_cfg.toggle_key, label = "Hints", group = "VIEW",
-          action = "toggle_labels",
-        }
-      end
-      if menu_fn and menu_key and menu_key ~= "" then
-        hint_items[#hint_items + 1] = {
-          key = menu_key, label = "Actions", group = "ITEM",
-        }
-      end
       table.sort(mapped, function(a, b) return tostring(a.key) < tostring(b.key) end)
-      for _, action in ipairs(mapped) do
-        hint_items[#hint_items + 1] = {
-          key = action.key, label = action.desc, group = "ITEM",
-        }
-      end
       local back_key = name_to_key.router_go_back
-      if back_key and back_key ~= "" then
-        hint_items[#hint_items + 1] = { key = back_key, label = "Back", group = "NAV" }
-      end
-      if #hint_items > 0 then
-        out.hints = {
+
+      -- Build the entire model from semantic state each time. This keeps the
+      -- labels and P/E/N availability correct after an in-place transition;
+      -- Volt only replaces the returned render model.
+      build_runtime_hints = function(presentation, context)
+        local hint_items = {}
+        if hints_cfg.toggle_key and hints_cfg.toggle_key ~= "" then
+          hint_items[#hint_items + 1] = {
+            key = hints_cfg.toggle_key, label = "Hints", group = "VIEW",
+            action = "toggle_labels",
+          }
+        end
+        local presentation_keys = opts.presentation_keys or {}
+        local runtime_mode = context and context.mode or "dual"
+        local dual = context and context.dual
+        if dual == nil then dual = runtime_mode == "dual" end
+        local focusable = not context or context.focusable ~= false
+        if presentation and presentation.preview
+            and presentation.preview.available == true then
+          local visible = presentation.preview.visible == true
+          local toggle_key = presentation_keys.toggle_preview
+          if toggle_key and toggle_key ~= "" then
+            hint_items[#hint_items + 1] = {
+              key = toggle_key,
+              label = visible and "Preview off" or "Preview on",
+              group = "VIEW",
+              action = "toggle_preview",
+            }
+          end
+          if visible and dual then
+            local allocation_key = presentation_keys.cycle_allocation
+            if allocation_key and allocation_key ~= "" then
+              hint_items[#hint_items + 1] = {
+                key = allocation_key, label = "Size", group = "VIEW",
+                action = "cycle_allocation",
+              }
+            end
+          end
+          if visible and focusable then
+            local focus_key = presentation_keys.toggle_focus
+            if focus_key and focus_key ~= "" then
+              hint_items[#hint_items + 1] = {
+                key = focus_key,
+                label = presentation.focus == "preview" and "List" or "Inspect",
+                group = "VIEW",
+                action = "toggle_focus",
+              }
+            end
+          end
+        end
+        if menu_fn and menu_key and menu_key ~= "" then
+          hint_items[#hint_items + 1] = {
+            key = menu_key, label = "Actions", group = "ITEM",
+          }
+        end
+        for _, action in ipairs(mapped) do
+          hint_items[#hint_items + 1] = {
+            key = action.key, label = action.desc, group = "ITEM",
+          }
+        end
+        if back_key and back_key ~= "" then
+          hint_items[#hint_items + 1] = {
+            key = back_key, label = "Back", group = "NAV",
+          }
+        end
+        if #hint_items == 0 then return nil end
+        return {
           placement = hints_cfg.placement or "bottom",
           mode = hints_cfg.mode or "compact",
           toggle_key = hints_cfg.toggle_key,
@@ -462,12 +526,62 @@ local function translate(opts)
           items = hint_items,
         }
       end
+      out.hints = build_runtime_hints(opts.presentation, nil)
       if hints_cfg.placement == "context" and menu_fn and menu_key and menu_key ~= "" then
         out.status.right = {
           out.status.right,
           { label = menu_key, kind = "alt", emphasis = "focus" },
         }
       end
+    end
+  end
+
+  if volt_presentation then
+    -- Preferred runtime seam: Volt reports intent + concrete layout context;
+    -- Router reduces the active frame and returns the new projection and hint
+    -- model atomically.
+    out.on_presentation_action = function(action, context)
+      local ok_router, router = pcall(require, "router")
+      if not ok_router or type(router.reduce_presentation) ~= "function" then
+        return nil
+      end
+      local next_state = router.reduce_presentation(action, context)
+      if not next_state then return nil end
+      return {
+        presentation = presentation_codec.to_backend(next_state),
+        hints = build_runtime_hints and build_runtime_hints(next_state, context)
+          or nil,
+      }
+    end
+
+    -- Context refresh is used on initial mount and responsive-mode changes so
+    -- E/N visibility never lags behind the actual layout. No transition is
+    -- performed and the active frame remains the sole state source.
+    out.on_presentation_context = function(context)
+      local ok_router, router = pcall(require, "router")
+      if not ok_router or type(router.current_presentation) ~= "function" then
+        return nil
+      end
+      local state = router.current_presentation()
+      if not state then return nil end
+      return {
+        presentation = presentation_codec.to_backend(state),
+        hints = build_runtime_hints and build_runtime_hints(state, context)
+          or nil,
+      }
+    end
+
+    -- Compatibility seam for public handle.set_presentation(). This commits a
+    -- complete codec-validated value; it intentionally does not run a second
+    -- semantic transition.
+    out.on_presentation_change = function(next_state)
+      local ok_router, router = pcall(require, "router")
+      if not ok_router or type(router.update_presentation) ~= "function" then
+        return nil
+      end
+      local ok_state, decoded = pcall(presentation_codec.from_backend, next_state)
+      if not ok_state then return nil, decoded end
+      return router.update_presentation(decoded)
     end
   end
 

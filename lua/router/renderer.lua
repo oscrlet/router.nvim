@@ -475,6 +475,12 @@ function M.show(node, ctx, snapshot)
   local opts = {
     title = title,
     pattern = snapshot and snapshot.prompt or nil,
+    presentation = vim.deepcopy(node.presentation),
+    presentation_keys = {
+      toggle_preview = cfg.keys and cfg.keys.preview_toggle or nil,
+      cycle_allocation = cfg.keys and cfg.keys.allocation_cycle or nil,
+      toggle_focus = cfg.keys and cfg.keys.preview_focus or nil,
+    },
     actions = actions,
     win = { input = { keys = keys } },
     -- Sibling metadata read by router.backend.translate to thread node
@@ -676,6 +682,16 @@ function M.show(node, ctx, snapshot)
     elseif opts.layout.preview == nil then
       opts.layout.preview = pane_on
     end
+  end
+
+  -- Resolve semantic availability only after the concrete preview source has
+  -- been selected (including custom-item auto preview). Router owns the final
+  -- state; backends receive it verbatim and do not infer capability/focus.
+  do
+    local actual_available = opts.preview ~= false
+      and (node.source ~= nil or opts.preview ~= nil)
+    opts.presentation = router.finalize_presentation(
+      opts.presentation, actual_available)
   end
 
   -- iter-volt-1: dispatch via backend so cfg.backend = "volt" routes to

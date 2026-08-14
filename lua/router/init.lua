@@ -26,6 +26,19 @@ local function get_renderer()
   end
 end
 
+local function resolve_frame_presentation(id, snapshot, presentation_override)
+  if snapshot == nil then snapshot = { prompt = "" } end
+  snapshot = vim.deepcopy(snapshot)
+  local declared_node = tree.get(id)
+  local presentation = require("router.presentation").resolve(
+    config.get().presentation,
+    declared_node and declared_node.presentation,
+    presentation_override,
+    snapshot.presentation)
+  snapshot.presentation = vim.deepcopy(presentation)
+  return snapshot, presentation
+end
+
 -- Open node `id`. Optional args:
 --   ctx_init  table merged into M.ctx before render
 --   snapshot  picker snapshot (prompt / cursor / multi) restored on show
@@ -42,7 +55,9 @@ function M.open(id, ctx_init, snapshot, overrides)
   -- previous list no longer applies, so start the next layer with a cleared
   -- search box. Callers that explicitly want to restore input (go_back,
   -- dive, narrow) pass their own snapshot; only the default nil case clears.
-  if snapshot == nil then snapshot = { prompt = "" } end
+  local presentation
+  snapshot, presentation = resolve_frame_presentation(
+    id, snapshot, overrides and overrides.presentation)
   -- 阶段1 origin (method A): sample the origin window ONCE, on the first
   -- open of a navigation (stack empty). Captured before the picker steals
   -- focus so a stack-bottom abort (go_back/ctrl-o) can return the user
@@ -96,6 +111,7 @@ function M.open(id, ctx_init, snapshot, overrides)
       if v == vim.NIL then node[k] = nil else node[k] = v end
     end
   end
+  node.presentation = presentation
   -- 阶段2 Commit 4: the picker_apply stage goes through the injectable
   -- applier seam (default = renderer). navigate wraps this in a transaction;
   -- direct M.open callers get the same render with the default applier.
@@ -107,8 +123,11 @@ function M.replace(id, snapshot)
     log(("unknown node: %s"):format(id), vim.log.levels.ERROR)
     return
   end
+  local presentation
+  snapshot, presentation = resolve_frame_presentation(id, snapshot, nil)
   stack.replace_top(id, M.ctx, snapshot)
   local node = vim.tbl_extend("force", { _id = id }, tree.get(id))
+  node.presentation = presentation
   M._picker_applier(node, M.ctx, snapshot, M._last_frame_ctx)
 end
 
@@ -653,7 +672,71 @@ function M.register_source(spec)
 end
 
 function M.update_picker_snapshot(snapshot)
-  stack.update_top_picker_snapshot(snapshot)
+  local top = stack.top()
+  if not top then return end
+  local next_snapshot = vim.deepcopy(snapshot or {})
+  -- Picker implementations commonly report only prompt/cursor/selection.
+  -- Presentation is Router-owned and must survive those incremental reports.
+  if next_snapshot.presentation == nil
+      and top.picker_snapshot
+      and top.picker_snapshot.presentation ~= nil then
+    next_snapshot.presentation = vim.deepcopy(top.picker_snapshot.presentation)
+  end
+  stack.update_top_picker_snapshot(next_snapshot)
+end
+
+--- Merge a runtime presentation update into the active frame without losing
+--- its prompt/cursor/selection snapshot. Picker adapters call this after a
+--- successful presentation action; the returned state is fully normalized.
+function M.update_presentation(patch)
+  local top = stack.top()
+  if not top then return nil end
+  local picker_snapshot = vim.deepcopy(top.picker_snapshot or {})
+  picker_snapshot.presentation = require("router.presentation").resolve(
+    picker_snapshot.presentation, patch)
+  stack.update_top_picker_snapshot(picker_snapshot)
+  return vim.deepcopy(picker_snapshot.presentation)
+end
+
+--- Return the active frame's normalized presentation without exposing the
+--- navigation frame/storage shape to backend adapters.
+function M.current_presentation()
+  local top = stack.top()
+  local state = top and top.picker_snapshot
+    and top.picker_snapshot.presentation or nil
+  return state and vim.deepcopy(state) or nil
+end
+
+--- Apply one semantic presentation action to the active frame. This is the
+--- only runtime reducer used by picker adapters; rendering backends report
+--- layout context but never mutate Router state themselves.
+function M.reduce_presentation(action, context)
+  local top = stack.top()
+  if not top then return nil end
+  local picker_snapshot = vim.deepcopy(top.picker_snapshot or {})
+  picker_snapshot.presentation = require("router.presentation").reduce(
+    picker_snapshot.presentation, action, context)
+  stack.update_top_picker_snapshot(picker_snapshot)
+  return vim.deepcopy(picker_snapshot.presentation)
+end
+
+--- Resolve concrete preview capability and commit the normalized state to the
+--- active frame. Renderers report capability; Router remains the state owner.
+function M.finalize_presentation(state, actual_available)
+  local normalized = require("router.presentation").finalize(
+    state, actual_available)
+  local top = stack.top()
+  if top then
+    local picker_snapshot = vim.deepcopy(top.picker_snapshot or {})
+    picker_snapshot.presentation = vim.deepcopy(normalized)
+    stack.update_top_picker_snapshot(picker_snapshot)
+  end
+  return normalized
+end
+
+--- Return an immutable-by-copy view of the Router navigation frames.
+function M.stack_snapshot()
+  return stack.snapshot_frames()
 end
 
 -- 阶段2 Commit 8: workspace-facing seams (Q6 temporary freeze; R2 confirms /
@@ -666,6 +749,10 @@ function M.refresh_active()
   local top = stack.top()
   if not top then return end
   local node = vim.tbl_extend("force", { _id = top.id }, tree.get(top.id) or {})
+  node.presentation = require("router.presentation").resolve(
+    config.get().presentation,
+    node.presentation,
+    top.picker_snapshot and top.picker_snapshot.presentation)
   -- RC-2.2: refresh is an in-place re-apply of the SAME frame — not a
   -- navigation. Pass a dedicated frame_ctx instead of the stale
   -- M._last_frame_ctx (which may be a prior dive/open hint and could mislead

@@ -33,6 +33,9 @@ M.defaults = {
     change_scope = "<M-s>",
     dive         = "<C-l>",
     flat_toggle  = "<C-r>",
+    preview_toggle   = "<C-p>",
+    allocation_cycle = "<C-e>",
+    preview_focus    = "<C-n>",
   },
 
   -- Picker backend. A table with pick(opts) is used directly (recommended
@@ -63,6 +66,10 @@ M.defaults = {
   --   4. node.picker_opts                          ← per-node escape-hatch
   default_layout  = nil, -- string preset name OR snacks layout table
   default_preview = nil, -- boolean | string preset name | function
+
+  -- Semantic picker presentation. Router owns this state and passes a
+  -- complete normalized value to rendering backends.
+  presentation = require("router.presentation").defaults,
 
   -- Built-in dir_peek preview backend selection (used by custom-item
   -- nodes whose items carry { dir = ... } / { path = ... }).
@@ -137,6 +144,8 @@ local _title_deprecation_notified = false
 
 function M.setup(user)
   M.values = vim.tbl_deep_extend("force", M.defaults, user or {})
+  M.values.presentation = require("router.presentation").resolve(
+    M.values.presentation)
   -- Tier 2 → Tier 3 alias: `position = "title"` → `"top"`. One-time
   -- notify; see `docs/chip-strip-tier3.md`.
   if M.values.chips and M.values.chips.position == "title" then
