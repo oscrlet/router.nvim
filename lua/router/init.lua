@@ -746,6 +746,44 @@ function M.current_presentation()
   return state and vim.deepcopy(state) or nil
 end
 
+--- Interpret Esc against Router-owned semantic state. Backends report their
+--- live view snapshot and execute only the returned local projection effect;
+--- navigation/close decisions remain inside Router.
+function M.dismiss(context)
+  context = context or {}
+  if type(context.snapshot) == "table" then
+    M.update_picker_snapshot(context.snapshot)
+  end
+  local presentation = M.current_presentation()
+  if presentation and presentation.focus == "preview" then
+    local next_state = M.update_presentation({ focus = "list" })
+    return { kind = "presentation", presentation = next_state }
+  end
+  local query = context.query
+  if query == nil and type(context.snapshot) == "table" then
+    query = type(context.snapshot.query) == "table"
+        and context.snapshot.query.pattern
+      or context.snapshot.prompt or context.snapshot.pattern
+  end
+  if query ~= nil and tostring(query) ~= "" then
+    local top = stack.top()
+    local cleared = vim.deepcopy(top and top.picker_snapshot or context.snapshot or {})
+    cleared.prompt = ""
+    cleared.pattern = ""
+    if type(cleared.query) == "table" then
+      cleared.query.pattern = ""
+    end
+    M.update_picker_snapshot(cleared)
+    return { kind = "clear_query", query = "" }
+  end
+  if stack.depth() > 1 then
+    M.go_back()
+    return { kind = "back" }
+  end
+  M.go_back()
+  return { kind = "close" }
+end
+
 --- Apply one semantic presentation action to the active frame. This is the
 --- only runtime reducer used by picker adapters; rendering backends report
 --- layout context but never mutate Router state themselves.

@@ -578,6 +578,22 @@ local function translate(opts)
     end
   end
 
+  -- Unified Esc seam. Volt reports only runtime view context; Router chooses
+  -- the Dismiss layer and has already performed any Back/Close transition.
+  -- The adapter projects only the local presentation effect into Volt's flat
+  -- protocol, leaving navigation semantics out of the backend.
+  out.on_dismiss = function(context)
+    local ok_router, router = pcall(require, "router")
+    if not ok_router or type(router.dismiss) ~= "function" then return nil end
+    local effect = router.dismiss(context)
+    if type(effect) ~= "table" then return nil end
+    effect = vim.deepcopy(effect)
+    if effect.presentation ~= nil then
+      effect.presentation = presentation_codec.to_backend(effect.presentation)
+    end
+    return effect
+  end
+
   if volt_presentation then
     -- Preferred runtime seam: Volt reports intent + concrete layout context;
     -- Router reduces the active frame and returns the new projection and hint
