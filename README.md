@@ -322,6 +322,9 @@ require("router").setup({
     action_menu = "<C-a>",
     go_back     = "<C-h>",
     abort       = nil,        -- <Esc> closes the picker; abort key is opt-in
+    preview_toggle   = "<C-p>", -- show/hide Preview (or switch page when narrow)
+    allocation_cycle = "<C-e>", -- list → balanced → preview allocation
+    preview_focus    = "<C-n>", -- move focus between List and Preview
   },
   snacks = {
     layout = { preset = "default" },
@@ -331,6 +334,13 @@ require("router").setup({
   -- e.g. zoxide). Falls through eza → tree → fd → builtin readdir.
   preview = {
     command = "eza",          -- "eza" | "tree" | "fd" | "builtin"
+  },
+  -- Router owns this semantic state; capable backends only project it.
+  presentation = {
+    preview = { available = true, visible = true },
+    allocation = "balanced", -- "list" | "balanced" | "preview"
+    list_render = "normal",  -- "normal" | "compact"
+    focus = "list",          -- "list" | "preview"
   },
   -- Chip strip rendering. The node spec field `footer` accepts a
   -- string, a chip list (`{ {icon?, label?, value?} }`), or a
@@ -377,6 +387,22 @@ require("router").setup({
   picker_show_delay = 50,
 })
 ```
+
+### Picker presentation
+
+Presentation is navigation state, not backend-local window state. Router
+normalizes it in the order `setup config < node spec < open override < restored
+frame snapshot`, stores the resolved value on the active frame, and restores it
+with Back. The renderer then intersects `preview.available` with the node's
+actual preview capability before handing a complete projection to the backend.
+
+The default Volt interaction is `<C-p>` for Preview visibility/page switching,
+`<C-e>` for allocation, and `<C-n>` for List/Preview focus. On a constrained
+single-region layout, allocation does not change and Preview is shown as a body
+page; on a dual layout all three actions are available. Hint content is derived
+from this same state, so unavailable or currently meaningless actions are not
+advertised. Nodes may provide a partial `presentation` table, and callers may
+provide a temporary `overrides.presentation` to `router.open()`.
 
 ### Backend (rendering)
 

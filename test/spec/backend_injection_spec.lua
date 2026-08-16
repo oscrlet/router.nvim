@@ -63,6 +63,42 @@ describe("router picker backend injection", function()
     assert.is_true(called)
   end)
 
+  it("restores a frame's temporary picker root when Back reopens it", function()
+    local received = {}
+    local router = fresh()
+    router.setup({
+      backend = {
+        name = "test",
+        pick = function(opts) received[#received + 1] = opts end,
+      },
+      entry_command = "",
+      entry_keymap = "",
+      explore_command = "",
+      theme = { preset = "classic" },
+    })
+    router.register_node("test.alpha", {
+      title = "Alpha",
+      source = "files",
+      picker_opts = { cwd = "/tmp/default-alpha" },
+    })
+    router.register_node("test.beta", {
+      title = "Beta",
+      source = "files",
+      picker_opts = { cwd = "/tmp/beta" },
+    })
+
+    router.open("test.alpha", nil, nil, {
+      picker_opts = { cwd = "/tmp/alpha-override" },
+    })
+    router.open("test.beta")
+    router.go_back()
+
+    local restored = received[#received]
+    assert.equals("/tmp/alpha-override", restored.cwd)
+    assert.equals("/tmp/alpha-override", restored.source_root)
+    assert.equals("/tmp/alpha-override", router.current_source_root())
+  end)
+
   it("fails fast when setup names an unregistered backend", function()
     local router = fresh()
     assert.has_error(function()

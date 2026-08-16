@@ -239,6 +239,8 @@ describe("pick_from_current confirm flow (narrow dispatch)", function()
         title  = "Live Grep",
         source = "grep",
       })
+      r._internal.stack.push("livegrep", r.ctx, { prompt = "" })
+      assert.equals("/tmp/project", r.update_source_root("/tmp/project"))
       local filtered = {
         { file = "/tmp/a.lua", text = "A line", pos = { 1, 0 } },
         { file = "/tmp/b.lua", text = "B line", pos = { 2, 0 } },
@@ -269,6 +271,15 @@ describe("pick_from_current confirm flow (narrow dispatch)", function()
       end
       assert.is_table(apply.opts.status.right, "status.right == cwd chip")
       assert.is_string(apply.opts.status.right.label, "cwd chip has a label")
+      assert.equals("/tmp/project", apply.opts.status.right.label,
+        "narrow keeps the active search source root")
+      assert.equals("/tmp/project", apply.opts.source_root,
+        "narrow threads source root through the backend seam")
+      assert.equals("/tmp/project", r.current_source_root(),
+        "narrowed frame inherits source root")
+      assert.equals("/tmp/project",
+        r.stack_snapshot()[#r.stack_snapshot()].source_root,
+        "source root is frame-owned and visible in immutable snapshots")
     end)
 
   it("custom-item parent: same {subset, from_id} hand-off (no two-state in router)",

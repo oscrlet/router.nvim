@@ -25,7 +25,8 @@ function M.apply_narrow(spec)
   if not picker or type(picker.apply) ~= "function" then return nil end
   local id = type(picker.active_view_id) == "function" and picker.active_view_id() or nil
   picker.apply(id, nil, { subset = spec.subset, from_id = spec.from_id,
-    status = spec.status }, spec.snapshot, spec.frame_ctx)
+    status = spec.status, source_root = spec.source_root },
+    spec.snapshot, spec.frame_ctx)
   return true
 end
 

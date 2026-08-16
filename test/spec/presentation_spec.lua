@@ -12,6 +12,7 @@ local function fresh(opts)
     backend = {
       name = "presentation-test",
       pick = function(pick_opts) received[#received + 1] = pick_opts end,
+      apply_narrow = function() return true end,
     },
     entry_command = "",
     entry_keymap = "",
@@ -160,6 +161,40 @@ describe("router preview presentation state", function()
     assert.same(runtime, received[#received].presentation)
     assert.equals("", received[#received].pattern)
     assert.equals("alpha", router.current())
+  end)
+
+  it("inherits presentation into a narrow frame without sharing parent state", function()
+    local router, received = fresh()
+    router.register_node("files", { title = "Files", source = "files" })
+    router.open("files")
+    local runtime = {
+      preview = { available = true, visible = true },
+      allocation = "preview",
+      list_render = "compact",
+      focus = "preview",
+    }
+    router.update_presentation(runtime)
+
+    router.navigate({
+      kind = "narrow", from_id = "files", query = "init",
+      subset = { { file = "/tmp/init.lua" } },
+    })
+
+    local frames = router.stack_snapshot()
+    assert.equals(2, #frames)
+    assert.same(runtime, frames[1].picker_snapshot.presentation)
+    assert.same(runtime, frames[2].picker_snapshot.presentation)
+
+    router.update_presentation({ preview = { visible = false }, focus = "list" })
+    frames = router.stack_snapshot()
+    assert.is_true(frames[1].picker_snapshot.presentation.preview.visible,
+      "child presentation update must not mutate its parent frame")
+    assert.is_false(frames[2].picker_snapshot.presentation.preview.visible)
+
+    router.go_back()
+    assert.equals("files", router.current())
+    assert.same(runtime, router.current_presentation())
+    assert.same(runtime, received[#received].presentation)
   end)
 
   it("rejects unknown presentation values at config, node, override, and snapshot boundaries", function()

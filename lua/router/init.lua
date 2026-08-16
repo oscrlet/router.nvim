@@ -77,7 +77,11 @@ function M.open(id, ctx_init, snapshot, overrides)
   -- the title chip still explains the operation). Both fall back to nil.
   local frame_label = overrides and overrides.breadcrumb_label or nil
   local frame_chip  = overrides and overrides.breadcrumb_chip or nil
-  stack.push(id, M.ctx, snapshot, frame_label)
+  -- Temporary open overrides are part of the frame's restore contract. Keep
+  -- a detached copy before the render-only merge below so Back can reopen the
+  -- same semantic source (cwd/dirs/items/etc.) instead of falling back to the
+  -- registered node defaults.
+  stack.push(id, M.ctx, snapshot, frame_label, overrides)
   do
     local top = stack.top()
     if top then top.chip = frame_chip end
@@ -384,13 +388,16 @@ function M._render_narrow_subset(subset, from_id)
   local status = {
     left  = left,
     right = { icon = vim.fn.nr2char(0xF07C),
-              label = vim.fn.fnamemodify(vim.fn.getcwd(), ":~"), kind = "nav" },
+              label = vim.fn.fnamemodify(
+                M.current_source_root() or vim.fn.getcwd(), ":~"),
+              kind = "nav" },
   }
 
   -- picker_apply: hand the subset to the picker; it owns content-level
   -- two-state. source intentionally nil — the subset is already materialized.
   local applied = require("router.backend").capability("apply_narrow", {
     subset = subset, from_id = from_id, status = status,
+    source_root = M.current_source_root(),
     snapshot = { prompt = "" }, frame_ctx = M._last_frame_ctx,
   })
   if applied == nil then
@@ -405,14 +412,28 @@ function M._apply_narrow(nav)
     return
   end
   -- mutate_stack: push the narrowed layer (same node id, query as breadcrumb).
-  stack.push(from_id, M.ctx, { prompt = "" }, nav.query)
+  -- Search scope belongs to the frame, so nested narrows and transaction
+  -- rollback carry it through stack.snapshot_frames() with no global side
+  -- channel that could outlive a failed apply.
+  local parent = stack.top()
+  local source_root = M.current_source_root() or vim.fs.normalize(vim.fn.getcwd())
+  local narrow_snapshot = { prompt = "" }
+  if parent and parent.picker_snapshot
+      and parent.picker_snapshot.presentation ~= nil then
+    narrow_snapshot.presentation = vim.deepcopy(
+      parent.picker_snapshot.presentation)
+  end
+  stack.push(from_id, M.ctx, narrow_snapshot, nav.query)
   -- Record the subset on the frame so go-back can RESTORE this exact narrowed
   -- layer. Without it, <C-o> re-opens the source node (e.g. live grep top) and
   -- every intermediate narrow layer collapses at once — the user-reported
   -- "narrow a → narrow b → <C-o> jumps straight back to blank live grep
   -- instead of the a-results layer".
   local top = stack.top()
-  if top then top.narrow = { subset = nav.subset, from_id = from_id, query = nav.query } end
+  if top then
+    top.source_root = source_root
+    top.narrow = { subset = nav.subset, from_id = from_id, query = nav.query }
+  end
   M._render_narrow_subset(nav.subset, from_id)
 end
 
@@ -523,9 +544,11 @@ function M.go_back()
     -- Preserve the previous frame's explicit breadcrumb label/chip (e.g. a
     -- narrowed layer's query, or a grep-word cword) so going back doesn't
     -- drop them.
-    local overrides
+    local overrides = prev.open_overrides and vim.deepcopy(prev.open_overrides) or nil
     if prev.label or prev.chip then
-      overrides = { breadcrumb_label = prev.label, breadcrumb_chip = prev.chip }
+      overrides = overrides or {}
+      overrides.breadcrumb_label = prev.label
+      overrides.breadcrumb_chip = prev.chip
     end
     -- Clear the prompt on back. The previous frame's snapshot.prompt is the
     -- query the user typed before they dove forward; restoring it would
@@ -683,6 +706,22 @@ function M.update_picker_snapshot(snapshot)
     next_snapshot.presentation = vim.deepcopy(top.picker_snapshot.presentation)
   end
   stack.update_top_picker_snapshot(next_snapshot)
+end
+
+--- Commit the resolved search root to the active navigation frame. The field
+--- is intentionally outside picker_snapshot: query/selection refreshes may
+--- replace that snapshot, while source scope changes only with navigation.
+function M.update_source_root(root)
+  local top = stack.top()
+  if not top then return nil end
+  top.source_root = root and vim.fs.normalize(vim.fn.expand(root)) or nil
+  return top.source_root
+end
+
+--- Return the active frame's semantic search root.
+function M.current_source_root()
+  local top = stack.top()
+  return top and top.source_root or nil
 end
 
 --- Merge a runtime presentation update into the active frame without losing

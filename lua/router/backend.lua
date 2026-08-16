@@ -69,6 +69,38 @@ local crumb_kind = require("router.footer").crumb_kind
 
 local _fallback_notified = {}
 
+local function absolute_path(path, base)
+  path = vim.fs.normalize(vim.fn.expand(tostring(path)))
+  local absolute = path:sub(1, 1) == "/"
+    or path:match("^%a:[/\\]") ~= nil
+    or path:match("^[/\\][/\\]") ~= nil
+  if absolute then return path end
+  base = vim.fs.normalize(vim.fn.expand(tostring(base or vim.fn.getcwd())))
+  local base_absolute = base:sub(1, 1) == "/"
+    or base:match("^%a:[/\\]") ~= nil
+    or base:match("^[/\\][/\\]") ~= nil
+  if not base_absolute then
+    base = vim.fs.normalize(vim.fn.getcwd() .. "/" .. base)
+  end
+  return vim.fs.normalize(base .. "/" .. path)
+end
+
+local function source_root(opts)
+  local root, anchor = opts.source_root, opts.cwd
+  if root == nil and type(opts.dirs) == "table" and #opts.dirs == 1 then
+    root, anchor = opts.dirs[1], opts.cwd
+  end
+  if root == nil then
+    root, anchor = opts.cwd or vim.fn.getcwd(), vim.fn.getcwd()
+  end
+  root = absolute_path(root, anchor)
+  if opts.source == "git_files" then
+    local marker = vim.fs.find(".git", { upward = true, path = root })[1]
+    if marker then root = vim.fs.dirname(marker) end
+  end
+  return root
+end
+
 local function notify_fallback(reason)
   if _fallback_notified[reason] then return end
   _fallback_notified[reason] = true
@@ -93,6 +125,7 @@ end
 
 -- Build adapter-shape opts from snacks-shape opts.
 local function translate(opts)
+  local search_root = source_root(opts)
   -- Recover the layer label as a LIST of per-frame titles so the volt
   -- adapter can render each as its own pill. chrome.apply may have
   -- cleared opts.title; always reconstruct from router.breadcrumb_segments()
@@ -179,6 +212,7 @@ local function translate(opts)
     -- latter for multi-root searches, e.g. workspace project scopes).
     cwd         = opts.cwd,
     dirs        = opts.dirs,
+    source_root = search_root,
     live        = opts.live,
     snapshot    = volt_snapshot,
     presentation = vim.deepcopy(volt_presentation),
@@ -222,7 +256,7 @@ local function translate(opts)
               return pills
             end)()
         or  { icon = crumb_icon(layer), label = tostring(layer or ""), kind = crumb_kind(layer) },
-      right = { icon = U(0xF07C), label = vim.fn.fnamemodify(vim.fn.getcwd(), ":~"), kind = "nav" },
+      right = { icon = U(0xF07C), label = vim.fn.fnamemodify(search_root, ":~"), kind = "nav" },
     },
   }
 
@@ -639,5 +673,6 @@ function M.pick_used_backend(opts)
 end
 
 M._translate = translate  -- exposed for spec coverage
+M._source_root = source_root -- semantic search scope shared with renderer/adapters
 M._volt_can_handle = volt_can_handle -- compatibility adapter seam
 return M

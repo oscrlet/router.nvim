@@ -84,6 +84,23 @@ describe("router transaction stages + injectable applier (Commit 4)", function()
     assert.equals("alpha", router.current())
   end)
 
+  it("rolls frame-owned source root back when picker apply raises", function()
+    stack.push("alpha", router.ctx, nil)
+    assert.equals("/tmp/alpha", router.update_source_root("/tmp/alpha"))
+    router._picker_applier = function()
+      assert.equals("/tmp/beta", router.update_source_root("/tmp/beta"))
+      error("root apply boom")
+    end
+
+    router.navigate({ kind = "open", to_id = "beta" })
+
+    assert.equals("alpha", router.current())
+    assert.equals("/tmp/alpha", router.current_source_root())
+    assert.equals("/tmp/alpha", stack.snapshot_frames()[1].source_root)
+    assert.is_nil(router._last_source_root,
+      "source root must not leak through a module-level side channel")
+  end)
+
   it("clears _nav_txn after a rolled-back transaction", function()
     stack.push("alpha", router.ctx, nil)
     router._picker_applier = function() error("boom") end

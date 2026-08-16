@@ -697,7 +697,10 @@ function M.show(node, ctx, snapshot)
   -- iter-volt-1: dispatch via backend so cfg.backend = "volt" routes to
   -- the volt-rendered picker through router_adapter. Default still
   -- snacks.picker.pick — no behavior change for existing users.
-  require("router.backend").pick(opts)
+  local backend = require("router.backend")
+  opts.source_root = backend._source_root(opts)
+  router.update_source_root(opts.source_root)
+  backend.pick(opts)
 end
 
 M.invalidate_items_cache = invalidate_items_cache

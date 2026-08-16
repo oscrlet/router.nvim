@@ -15,4 +15,48 @@ describe("router.backend.translate", function()
     local out = backend._translate({ title = "T", items = {} })
     assert.is_nil(out.snacks_format)
   end)
+
+  it("uses an explicit picker cwd as the search source root", function()
+    local out = backend._translate({
+      title = "Find Files",
+      source = "files",
+      cwd = "/repo/lua/actions",
+    })
+    assert.equals("/repo/lua/actions", out.source_root)
+    assert.equals("/repo/lua/actions", out.status.right.label)
+  end)
+
+  it("anchors relative dirs and cwd to the semantic search cwd", function()
+    local from_dirs = backend._translate({
+      title = "Find Files",
+      source = "files",
+      cwd = "/repo",
+      dirs = { "lua/actions" },
+    })
+    assert.equals("/repo/lua/actions", from_dirs.source_root)
+    assert.equals("/repo/lua/actions", from_dirs.status.right.label)
+
+    local process_cwd = vim.fn.getcwd()
+    local from_cwd = backend._translate({
+      title = "Find Files",
+      source = "files",
+      cwd = "lua/router",
+    })
+    assert.equals(vim.fs.normalize(process_cwd .. "/lua/router"),
+      from_cwd.source_root)
+  end)
+
+  it("promotes git-files searches to their repository root", function()
+    local repo = vim.fn.tempname()
+    vim.fn.mkdir(repo .. "/.git", "p")
+    vim.fn.mkdir(repo .. "/lua/actions", "p")
+    local out = backend._translate({
+      title = "Git Files",
+      source = "git_files",
+      cwd = repo .. "/lua/actions",
+    })
+    assert.equals(repo, out.source_root)
+    assert.equals(repo, out.status.right.label)
+    vim.fn.delete(repo, "rf")
+  end)
 end)

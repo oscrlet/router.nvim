@@ -9,6 +9,8 @@ M.frames = {}
 ---@field ctx_snapshot table
 ---@field picker_snapshot table|nil  -- prompt / cursor / selected
 ---@field label string|nil  -- explicit breadcrumb label (overrides node.title)
+---@field source_root string|nil  -- semantic search root; frame/txn owned
+---@field open_overrides table|nil  -- temporary node/picker opts needed to reopen this frame
 
 function M.reset()
   M.frames = {}
@@ -33,12 +35,13 @@ function M.top()
   return M.frames[#M.frames]
 end
 
-function M.push(id, ctx, picker_snapshot, label)
+function M.push(id, ctx, picker_snapshot, label, open_overrides)
   table.insert(M.frames, {
     id = id,
     ctx_snapshot = ctx_mod.snapshot(ctx),
     picker_snapshot = picker_snapshot,
     label = label,
+    open_overrides = open_overrides and vim.deepcopy(open_overrides) or nil,
   })
 end
 
