@@ -16,6 +16,22 @@ describe("router.backend.translate", function()
     assert.is_nil(out.snacks_format)
   end)
 
+  it("projects the Router drawer form to the backend protocol", function()
+    local out = backend._translate({
+      title = "Tools",
+      items = {},
+      presentation = {
+        form = "drawer",
+        preview = { available = false, visible = false },
+        allocation = "list",
+        list_render = "normal",
+        focus = "list",
+      },
+    })
+    assert.equals("drawer", out.presentation.form)
+    assert.equals("drawer", out.snapshot.presentation.form)
+  end)
+
   it("uses an explicit picker cwd as the search source root", function()
     local out = backend._translate({
       title = "Find Files",

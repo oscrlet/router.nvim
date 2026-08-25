@@ -5,6 +5,7 @@
 local M = {}
 
 M.defaults = {
+  form = "overlay",
   preview = { available = true, visible = true },
   allocation = "balanced",
   list_render = "normal",
@@ -12,12 +13,14 @@ M.defaults = {
 }
 
 local ENUMS = {
+  form = { overlay = true, drawer = true },
   allocation = { list = true, balanced = true, preview = true },
   list_render = { normal = true, compact = true },
   focus = { list = true, preview = true },
 }
 
 local ENUM_LABELS = {
+  form = "overlay|drawer",
   allocation = "list|balanced|preview",
   list_render = "normal|compact",
   focus = "list|preview",
@@ -156,6 +159,7 @@ function M.to_backend(state)
   if state == nil then return nil end
   local resolved = M.resolve(state)
   return {
+    form = resolved.form,
     preview_available = resolved.preview.available,
     preview_visible = resolved.preview.visible,
     allocation = resolved.allocation,
@@ -170,6 +174,7 @@ function M.from_backend(state)
     invalid("backend_state", "table", state)
   end
   local allowed = {
+    form = true,
     preview_available = true,
     preview_visible = true,
     allocation = true,
@@ -197,6 +202,7 @@ function M.from_backend(state)
     invalid("backend_state.list_render", "full|compact", state.list_render)
   end
   local decoded = M.resolve({
+    form = state.form,
     preview = {
       available = state.preview_available,
       visible = state.preview_visible,

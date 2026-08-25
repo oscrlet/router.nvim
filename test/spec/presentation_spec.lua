@@ -23,6 +23,7 @@ local function fresh(opts)
 end
 
 local DEFAULT_PRESENTATION = {
+  form = "overlay",
   preview = { available = true, visible = true },
   allocation = "balanced",
   list_render = "normal",
@@ -100,6 +101,20 @@ describe("router preview presentation state", function()
     assert.equals("list", router.stack_snapshot()[1].picker_snapshot.presentation.focus)
   end)
 
+  it("treats drawer as a restorable Router presentation form", function()
+    local router, received = fresh()
+    router.register_node("tools", { title = "Tools", source = "files" })
+
+    router.open("tools", nil, nil, {
+      presentation = { form = "drawer" },
+    })
+
+    assert.equals("drawer", received[1].presentation.form)
+    assert.equals("drawer", router.current_presentation().form)
+    assert.equals("drawer",
+      router.stack_snapshot()[1].picker_snapshot.presentation.form)
+  end)
+
   it("resolves config < node < open override without changing source or actions", function()
     local router, received = fresh({
       presentation = {
@@ -127,6 +142,7 @@ describe("router preview presentation state", function()
     })
 
     assert.same({
+      form = "overlay",
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
@@ -144,6 +160,7 @@ describe("router preview presentation state", function()
     router.open("alpha")
 
     local runtime = {
+      form = "drawer",
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
@@ -168,6 +185,7 @@ describe("router preview presentation state", function()
     router.register_node("files", { title = "Files", source = "files" })
     router.open("files")
     local runtime = {
+      form = "drawer",
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
@@ -237,6 +255,7 @@ describe("router preview presentation state", function()
     router.open("plain")
 
     assert.same({
+      form = "overlay",
       preview = { available = false, visible = false },
       allocation = "preview",
       list_render = "compact",
@@ -253,6 +272,7 @@ describe("router preview presentation state", function()
 
     local translated = require("router.backend")._translate(received[1])
     assert.same({
+      form = "overlay",
       preview_available = true,
       preview_visible = true,
       allocation = "balanced",
@@ -270,6 +290,7 @@ describe("router preview presentation state", function()
       focus = "preview",
     })
     assert.same({
+      form = "overlay",
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
@@ -369,6 +390,7 @@ describe("router preview presentation state", function()
     assert.is_nil(actions.cycle_allocation)
     assert.is_nil(actions.toggle_focus)
     assert.same({
+      form = "overlay",
       preview = { available = true, visible = false },
       allocation = "balanced",
       list_render = "normal",

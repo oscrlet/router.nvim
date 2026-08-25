@@ -404,6 +404,23 @@ from this same state, so unavailable or currently meaningless actions are not
 advertised. Nodes may provide a partial `presentation` table, and callers may
 provide a temporary `overrides.presentation` to `router.open()`.
 
+`presentation.form` selects the reusable physical envelope while leaving
+navigation semantics unchanged. `"overlay"` is the default centered
+Picker/Preview composition. `"drawer"` keeps one body region, attaches the
+envelope to the right edge, and removes the Overlay-only breathing row between
+its three-row Query header and body. Form is frame-owned state, so Back and a
+restored snapshot reopen the same presentation.
+
+```lua
+router.open("tools", nil, nil, {
+  presentation = {
+    form = "drawer",
+    preview = { available = false, visible = false },
+  },
+  picker_opts = { width = 43, height = vim.o.lines - 1 },
+})
+```
+
 ### Backend (rendering)
 
 Router accepts a backend object directly. This is the recommended form for
