@@ -106,6 +106,30 @@ describe("show_action_menu pick from current", function()
       -- did not open an empty action picker first.
       assert.is_true(opened, "router.open(parent) should have fired")
     end)
+
+  it("offers the primary confirm action for navigation-only nodes", function()
+    local r, renderer = fresh()
+    r._internal.tree.register_node("target", { title = "Target", items = {} })
+    r._internal.tree.register_node("parent_node", {
+      title = "Parent",
+      items = { { id = "target", label = "Target" } },
+      on_confirm = function(item) return item and item.id end,
+    })
+    local spec = capture_menu(renderer, nil, { id = "target" },
+      "parent_node", r, nil, "")
+    assert.is_table(spec)
+    assert.equals(1, #spec.items)
+    assert.equals("confirm", spec.items[1]._builtin)
+    assert.equals("Open selected", spec.items[1].desc)
+
+    local opened
+    local prev = _G.Snacks.picker.pick
+    _G.Snacks.picker.pick = function(opts) opened = opts end
+    spec.on_choice(spec.items[1])
+    _G.Snacks.picker.pick = prev
+    assert.is_table(opened, "primary action must open the selected target")
+    assert.equals("target", r.current_node_id())
+  end)
 end)
 
 describe("router.open overrides", function()

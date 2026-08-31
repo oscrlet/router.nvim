@@ -347,6 +347,15 @@ function M.show_action_menu(node_actions, parent_item, parent_node_id,
   -- Built-in: change the directory scope of a scopeable node. Re-opens the
   -- node scoped to the chosen dirs as a chipped layer (see show_scope_menu).
   local parent_node = require("router")._internal.tree.get(parent_node_id) or {}
+  if type(parent_node.on_confirm) == "function" then
+    table.insert(items, 1, {
+      idx      = -2,
+      key      = "<CR>",
+      desc     = "Open selected",
+      text     = "Open selected",
+      _builtin = "confirm",
+    })
+  end
   if parent_node.scopeable then
     table.insert(items, {
       idx      = -1,
@@ -383,6 +392,15 @@ function M.show_action_menu(node_actions, parent_item, parent_node_id,
         if not it then return end
         if it._builtin == "change_scope" then
           M.show_scope_menu(parent_node_id, router)
+          return
+        end
+        if it._builtin == "confirm" then
+          local next_id = safe_call(parent_node.on_confirm, parent_item, router.ctx)
+          if next_id then
+            router.open(next_id)
+          else
+            router.abort()
+          end
           return
         end
         if it._builtin == "pick_from_current" then
