@@ -62,6 +62,22 @@ describe("router.backend.translate", function()
       from_cwd.source_root)
   end)
 
+  it("adapts exact Router files to Volt grep path arguments", function()
+    local files = {
+      "/repo/lua/router/init.lua",
+      "/repo/tests/router_spec.lua",
+    }
+    local out = backend._translate({
+      title = "Search: grep",
+      source = "grep",
+      cwd = "/repo",
+      files = files,
+    })
+    assert.same(files, out.files)
+    assert.same(files, out.dirs)
+    assert.equals("/repo", out.source_root)
+  end)
+
   it("promotes git-files searches to their repository root", function()
     local repo = vim.fn.tempname()
     vim.fn.mkdir(repo .. "/.git", "p")

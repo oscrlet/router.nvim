@@ -38,10 +38,13 @@ describe("renderer puts action.bulk on the sibling metadata map", function()
     reload()
     local r = require("router")
     r.setup({ entry_command = "RouterBulkSpec", entry_keymap = nil })
+    local received
     r._internal.tree.register_node("bulky", {
       title = "Bulky",
       actions = {
-        { key = "<M-D>", desc = "Delete marked", run = function() end, bulk = true, after = "refresh" },
+        { key = "<M-D>", desc = "Delete marked",
+          run = function(items) received = items end,
+          bulk = true, after = "refresh" },
       },
     })
     local captured
@@ -54,5 +57,14 @@ describe("renderer puts action.bulk on the sibling metadata map", function()
     -- bulk IS on the sibling metadata map
     assert.is_table(captured._router_key_meta)
     assert.is_true(captured._router_key_meta["<M-D>"].bulk == true)
+
+    local action_name = keys["<M-D>"][1]
+    captured.actions[action_name]({
+      selected = function()
+        return { { file = "/a.lua" }, { file = "/b.lua" } }
+      end,
+      current = function() return { file = "/ignored.lua" } end,
+    })
+    assert.same({ { file = "/a.lua" }, { file = "/b.lua" } }, received)
   end)
 end)

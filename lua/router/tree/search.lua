@@ -42,9 +42,23 @@ local function prompt_dirs(multi, on_done)
   step()
 end
 
-local function dirs_picker_opts(ctx)
-  local dirs = ctx.search and ctx.search.dirs or resolve_scope(ctx)
-  return { dirs = dirs }
+local function directory_picker_opts(ctx)
+  local dirs = ctx.search and ctx.search.dirs
+  if type(dirs) == "table" and #dirs > 0 then
+    return { dirs = dirs }
+  end
+  -- An absent Router scope is intentionally different from an explicit cwd
+  -- scope. Leave both fields unset so an invocation-level picker_opts.cwd
+  -- remains the single source of truth after Router merges the two layers.
+  return {}
+end
+
+local function grep_picker_opts(ctx)
+  local files = ctx.search and ctx.search.files
+  if type(files) == "table" and #files > 0 then
+    return { files = files }
+  end
+  return directory_picker_opts(ctx)
 end
 
 return {
@@ -115,7 +129,7 @@ return {
       title       = "Search: grep",
       source      = "grep",
       scopeable   = true,
-      picker_opts = dirs_picker_opts,
+      picker_opts = grep_picker_opts,
       footer = function(ctx)
         local F = require("router.footer")
         local chips = {}
@@ -128,7 +142,7 @@ return {
       title       = "Search: find",
       source      = "files",
       scopeable   = true,
-      picker_opts = dirs_picker_opts,
+      picker_opts = directory_picker_opts,
       footer = function(ctx)
         local F = require("router.footer")
         local chips = {}

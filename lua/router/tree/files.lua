@@ -5,6 +5,26 @@ local function set_directory_scope(ctx, dirs)
   }
 end
 
+local function set_file_scope(ctx, items)
+  if items and items.file then items = { items } end
+  local files, seen = {}, {}
+  for _, item in ipairs(type(items) == "table" and items or {}) do
+    local file = item and item.file
+    if type(file) == "string" and file ~= "" then
+      file = vim.fs.normalize(vim.fn.expand(file))
+      if not seen[file] then
+        seen[file] = true
+        files[#files + 1] = file
+      end
+    end
+  end
+  if #files == 0 then return end
+  ctx.search = {
+    scope = "pick_files",
+    files = files,
+  }
+end
+
 local std_actions = {
   {
     key = "<C-v>", desc = "Open in vsplit",
@@ -28,11 +48,11 @@ local std_actions = {
     after = "close",
   },
   {
-    key = "<C-g>", desc = "Grep in file's directory",
-    run = function(item, ctx)
-      if not (item and item.file) then return end
-      set_directory_scope(ctx, { vim.fs.dirname(item.file) })
+    key = "<C-g>", desc = "Grep in selected files",
+    run = function(items, ctx)
+      set_file_scope(ctx, items)
     end,
+    bulk = true,
     after = "search_grep",
   },
   {

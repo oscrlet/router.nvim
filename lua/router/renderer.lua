@@ -236,7 +236,12 @@ function M._build_actions(node, node_id, router)
         local name = "router_node_action_" .. tostring(i)
         local a = action
         actions[name] = function(picker)
-          local item = picker:current()
+          local item
+          if a.bulk and type(picker.selected) == "function" then
+            item = picker:selected({ fallback = true })
+          else
+            item = picker:current()
+          end
           router.update_picker_snapshot(M.snapshot(picker))
           safe_call(a.run, item, router.ctx)
           router.handle_after(a.after, node_id, picker)

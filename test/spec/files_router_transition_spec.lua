@@ -14,7 +14,7 @@ describe("files subtree Router transitions", function()
     _G.Snacks = saved_snacks
   end)
 
-  it("routes Grep in file directory through search_grep", function()
+  it("routes Grep through search_grep with the exact marked files", function()
     local native_picker_opened = false
     _G.Snacks = {
       picker = setmetatable({}, {
@@ -32,10 +32,27 @@ describe("files subtree Router transitions", function()
     assert.is_table(action)
 
     local ctx = {}
-    action.run({ file = "/repo/lua/router/init.lua" }, ctx)
+    action.run({
+      { file = "/repo/lua/router/init.lua" },
+      { file = "/repo/tests/router_spec.lua" },
+    }, ctx)
 
     assert.equals("search_grep", action.after)
-    assert.same({ scope = "pick_dir", dirs = { "/repo/lua/router" } }, ctx.search)
+    assert.is_true(action.bulk)
+    assert.same({
+      scope = "pick_files",
+      files = {
+        "/repo/lua/router/init.lua",
+        "/repo/tests/router_spec.lua",
+      },
+    }, ctx.search)
+
+    local single_ctx = {}
+    action.run({ file = "/repo/README.md" }, single_ctx)
+    assert.same({
+      scope = "pick_files",
+      files = { "/repo/README.md" },
+    }, single_ctx.search)
     assert.is_false(native_picker_opened)
   end)
 

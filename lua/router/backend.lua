@@ -32,6 +32,9 @@ local function snacks_backend()
   return { name = "snacks", pick = function(opts)
     local Snacks = _G.Snacks or require("snacks")
     assert(Snacks and Snacks.picker, "[router] snacks.picker not available")
+    if type(opts.files) == "table" and #opts.files > 0 then
+      opts = vim.tbl_extend("force", {}, opts, { dirs = opts.files })
+    end
     return Snacks.picker.pick(opts)
   end }
 end
@@ -208,10 +211,13 @@ local function translate(opts)
     finder      = volt_finder,
     format      = opts.format,
     snacks_format = opts.snacks_format,
-    -- Scope passthrough: volt's files/grep finders honor cwd + dirs (the
-    -- latter for multi-root searches, e.g. workspace project scopes).
+    -- Router keeps exact file scopes distinct from directory scopes. Volt's
+    -- grep finder ultimately targets Snacks/ripgrep, whose path-argument API
+    -- is named `dirs` but accepts both files and directories; adapt only at
+    -- this backend boundary.
     cwd         = opts.cwd,
-    dirs        = opts.dirs,
+    dirs        = opts.files or opts.dirs,
+    files       = opts.files,
     source_root = search_root,
     live        = opts.live,
     snapshot    = volt_snapshot,
