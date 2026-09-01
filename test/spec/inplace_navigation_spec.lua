@@ -15,6 +15,13 @@ local function fresh()
   return r
 end
 
+describe("complete Session close key", function()
+  it("defaults abort to <C-c>", function()
+    fresh()
+    assert.equals("<C-c>", require("router.config").get().keys.abort)
+  end)
+end)
+
 describe("renderer nav paths skip picker:close()", function()
   local function make_picker_stub()
     local closes = 0
@@ -196,13 +203,16 @@ describe("volt backend nav keys preserve session (no teardown)", function()
     assert.is_false(state.td_called, "change_scope must NOT call handle.teardown")
   end)
 
-  it("abort key DOES call handle.teardown (genuine exit)", function()
+  it("abort key delegates the complete close transaction to Router", function()
     local r = fresh()
     local out = require("router.backend")._translate(make_opts("<C-c>", "router_abort"))
     assert.is_truthy(out.keys and out.keys["<C-c>"])
     local handle, state = make_handle()
-    r.abort = function() end
+    local aborted = false
+    r.abort = function() aborted = true end
     pcall(out.keys["<C-c>"], handle)
-    assert.is_true(state.td_called, "abort MUST call handle.teardown")
+    assert.is_true(aborted, "abort MUST delegate to router.abort")
+    assert.is_false(state.td_called,
+      "backend key must not tear down before Router records the abort")
   end)
 end)

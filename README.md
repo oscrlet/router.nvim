@@ -321,7 +321,7 @@ require("router").setup({
   keys = {
     action_menu = "<C-a>",
     go_back     = "<C-h>",
-    abort       = nil,        -- <Esc> closes the picker; abort key is opt-in
+    abort       = "<C-c>",    -- close the complete Router Session from any depth
     preview_toggle   = "<C-p>", -- show/hide Preview (or switch page when narrow)
     allocation_cycle = "<C-e>", -- list → balanced → preview allocation
     preview_focus    = "<C-n>", -- move focus between List and Preview
@@ -499,7 +499,7 @@ Backends may additionally implement these optional capabilities:
 | Capability | Contract | Missing / return behavior |
 | --- | --- | --- |
 | `is_alive()` | Return `true` when an existing picker view can be reused. | Missing, `nil`, or `false` selects a fresh container. |
-| `abort()` | Tear down the backend's active view synchronously. | Missing is a no-op; Router still resets its stack and context. |
+| `abort()` | Tear down the backend's active view synchronously. | Missing is a no-op; Router still resets stack/context and restores its origin. |
 | `apply_narrow(spec)` | Apply `spec.subset` in place; `spec` also carries `from_id`, `status`, `snapshot`, and `frame_ctx`. Return non-`nil` when applied. | Missing or `nil` leaves the narrowed Router frame recorded and emits an unavailable notification. |
 | `open_menu(parent_id, spec)` | Open a transient menu and return its view id/handle. | Missing or `nil` leaves the parent intact and emits an unavailable notification. |
 | `open_source(name)` | Handle a backend-specific source directly and return `true`; return `nil`/`false` to decline it. | Missing or declined falls through to ordinary `pick({ source = name })`. |

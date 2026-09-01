@@ -397,9 +397,6 @@ local function translate(opts)
             pcall(router.update_picker_snapshot, { prompt = snap.pattern })
           end
         end
-        if kind == "abort" and handle and handle.teardown then
-          pcall(handle.teardown)
-        end
         if kind == "back" then
           -- 阶段1 (裁决3): backend no longer knows about depth. The
           -- stack-bottom == abort decision now lives in router.go_back,
@@ -408,6 +405,11 @@ local function translate(opts)
           -- delegates — it must NOT call handle.teardown on back.
           pcall(router.go_back)
         else
+          -- Router owns the complete close transaction. Its abort path asks
+          -- the backend to destroy the active View synchronously, resets the
+          -- stack/context, and restores the origin as one operation. Calling
+          -- handle.teardown here first would report a reason-less close on a
+          -- scheduled callback and temporarily leave Router state behind.
           pcall(router.abort)
         end
       end

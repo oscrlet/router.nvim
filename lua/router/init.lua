@@ -568,9 +568,7 @@ function M.go_back()
 end
 
 function M.abort()
-  pcall(require("router.backend").capability, "abort")
-  stack.reset()
-  M.ctx = ctx_mod.new()
+  teardown_to_origin()
 end
 
 function M.current()

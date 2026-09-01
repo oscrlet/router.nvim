@@ -69,6 +69,23 @@ describe("router.go_back stack-bottom abort (RB-04)", function()
     assert.is_nil(router._origin_win)
   end)
 
+  it("explicit abort uses the same complete teardown at any depth", function()
+    stack.push("alpha", router.ctx, nil)
+    stack.push("beta", router.ctx, nil)
+    local destroyed = { reason = nil }
+    package.loaded["volt-picker"] = {
+      active_view = function() return { id = 11 } end,
+      destroy = function(_, reason) destroyed.reason = reason end,
+    }
+    router._origin_win = vim.api.nvim_get_current_win()
+
+    router.abort()
+
+    assert.equals("abort", destroyed.reason)
+    assert.equals(0, stack.depth())
+    assert.is_nil(router._origin_win)
+  end)
+
   it("calls picker.destroy with reason 'abort' when a view is active", function()
     stack.push("alpha", router.ctx, nil)
     local destroyed = { view = nil, reason = nil }
