@@ -1,5 +1,8 @@
-local function snacks()
-  return _G.Snacks and _G.Snacks.picker or nil
+local function set_directory_scope(ctx, dirs)
+  ctx.search = {
+    scope = "pick_dir",
+    dirs = dirs,
+  }
 end
 
 local std_actions = {
@@ -26,12 +29,11 @@ local std_actions = {
   },
   {
     key = "<C-g>", desc = "Grep in file's directory",
-    run = function(item)
+    run = function(item, ctx)
       if not (item and item.file) then return end
-      local p = snacks()
-      if p then p.grep({ dirs = { vim.fs.dirname(item.file) } }) end
+      set_directory_scope(ctx, { vim.fs.dirname(item.file) })
     end,
-    after = "close",
+    after = "search_grep",
   },
   {
     key = "<C-y>", desc = "Yank file path",
@@ -44,12 +46,12 @@ local std_actions = {
   },
 }
 
-local function prompt_find_in_dir()
+local function prompt_find_in_dir(ctx)
   vim.schedule(function()
     vim.ui.input({ prompt = "Directory: ", completion = "dir" }, function(dir)
       if not dir or dir == "" then return end
-      local p = snacks()
-      if p then p.files({ dirs = { vim.fn.expand(dir) } }) end
+      set_directory_scope(ctx, { vim.fn.expand(dir) })
+      require("router").open "search_find"
     end)
   end)
 end
@@ -65,11 +67,12 @@ return {
         { id = "find_files",  label = "Find files (cwd)" },
         { id = "oldfiles",    label = "Recent files" },
         { id = "buffers",     label = "Open buffers" },
-        { id = "find_in_dir", label = "Find files in directory…" },
+        { id = "find_in_dir", label = "Find files in directory…",
+          target_node = "search_find" },
       },
-      on_confirm = function(item)
+      on_confirm = function(item, ctx)
         if item.id == "find_in_dir" then
-          prompt_find_in_dir()
+          prompt_find_in_dir(ctx)
           return nil
         end
         return "files_" .. item.id
