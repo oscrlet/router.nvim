@@ -7,6 +7,41 @@ local function is_volt_session(session)
     and type(session.teardown) == "function"
 end
 
+local function handoff_call(handoff, phase, incoming, outgoing, release)
+  if type(handoff) == "function" then
+    if phase == "prepare" then return handoff(incoming, outgoing, release) end
+    return
+  end
+  local callback = type(handoff) == "table" and handoff[phase] or nil
+  if type(callback) == "function" then
+    return callback(incoming, outgoing, release)
+  end
+end
+
+local function release_outgoing(picker, active_session)
+  if is_volt_session(active_session) and type(picker.destroy) == "function" then
+    picker.destroy(active_session, "replaced")
+  elseif type(active_session) == "table"
+      and type(active_session.close) == "function" then
+    pcall(active_session.close, active_session)
+  end
+end
+
+local function perform_handoff(picker, spec, incoming, outgoing)
+  local released = false
+  local function release()
+    if released then return end
+    released = true
+    release_outgoing(picker, outgoing)
+    handoff_call(spec, "commit", incoming, outgoing)
+  end
+  -- Returning false transfers the release token to an asynchronous readiness
+  -- boundary. Any other return keeps the ordinary synchronous handoff.
+  if handoff_call(spec, "prepare", incoming, outgoing, release) ~= false then
+    release()
+  end
+end
+
 function M.picker()
   local ok, picker = pcall(require, "volt-picker")
   return ok and picker or nil
@@ -72,31 +107,28 @@ function M.pick(opts, active_session)
     and picker.FALLBACK_SOURCES[source] == true
 
   -- A window-bound Snacks source cannot reuse Volt's floats. Treat the edge
-  -- as an explicit backend handoff: close the Router-owned predecessor with a
-  -- replacement reason, then return the concrete Snacks picker as the new
-  -- session handle. This keeps the unavoidable container swap out of
-  -- volt-picker.update_session's content-level rebuild path.
+  -- as an explicit backend handoff. Build the concrete replacement before
+  -- releasing the Router-owned predecessor: multigrid clients can otherwise
+  -- display the old generation being dismantled while the new grid is still
+  -- materializing. Applications may use the private readiness hook to flush
+  -- and promote the complete incoming generation before the outgoing close.
   if is_fallback then
-    if is_volt_session(active_session) and type(picker.destroy) == "function" then
-      picker.destroy(active_session, "replaced")
-    elseif type(active_session) == "table" and type(active_session.close) == "function" then
-      pcall(active_session.close, active_session)
-    end
+    -- Snacks normalizes the option table in place, so retain the application
+    -- handoff seam before construction rather than reading a possibly stripped
+    -- private field afterwards.
+    local handoff = type(opts) == "table" and opts._router_handoff or nil
     local Snacks = _G.Snacks
     assert(Snacks and Snacks.picker, "fallback source requires Snacks.picker")
+    local incoming
     if type(Snacks.picker) == "function" then
-      return Snacks.picker(source, opts)
+      incoming = Snacks.picker(source, opts)
+    else
+      assert(type(Snacks.picker.pick) == "function",
+        "fallback source requires Snacks.picker.pick")
+      incoming = Snacks.picker.pick(source, opts)
     end
-    assert(type(Snacks.picker.pick) == "function",
-      "fallback source requires Snacks.picker.pick")
-    return Snacks.picker.pick(source, opts)
-  end
-
-  -- Returning from a Snacks-owned fallback to a Volt-rendered node is the
-  -- inverse handoff. Dispose that exact session before Volt applies/builds.
-  if active_session ~= nil and not is_volt_session(active_session)
-      and type(active_session.close) == "function" then
-    pcall(active_session.close, active_session)
+    perform_handoff(picker, handoff, incoming, active_session)
+    return incoming
   end
 
   local core = require("router.backend")
@@ -107,7 +139,18 @@ function M.pick(opts, active_session)
   if not ok or not adapter or type(adapter._open_from_snacks_opts) ~= "function" then
     return nil, "volt picker not installed"
   end
-  return adapter._open_from_snacks_opts(opts, core._translate(opts))
+  local handoff = type(opts) == "table" and opts._router_handoff or nil
+  local incoming = adapter._open_from_snacks_opts(opts, core._translate(opts))
+  -- Returning from a Snacks-owned fallback to a Volt-rendered node is the
+  -- inverse handoff. Dispose the exact predecessor only after the complete
+  -- Volt generation has been built (and, when supplied, promoted by hook).
+  if active_session ~= nil and not is_volt_session(active_session) then
+    perform_handoff(picker, handoff, incoming, active_session)
+  else
+    handoff_call(handoff, "prepare", incoming, active_session)
+    handoff_call(handoff, "commit", incoming, active_session)
+  end
+  return incoming
 end
 
 return M
