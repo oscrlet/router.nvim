@@ -54,7 +54,14 @@ describe("everything volt catalog", function()
     local captured
     package.loaded["router.backend"] = package.loaded["router.backend"] or require("router.backend")
     local real_pick = require("router.backend").pick
-    require("router.backend").pick = function(o) captured = o end
+    local prior = { id = "prior" }
+    local opened = { id = "opened" }
+    r._adopt_session(prior)
+    local seen_active
+    require("router.backend").pick = function(o, active)
+      captured, seen_active = o, active
+      return opened
+    end
 
     local ret = node.on_confirm({ id = "marks", source_name = "marks" })
 
@@ -64,6 +71,8 @@ describe("everything volt catalog", function()
     assert.is_nil(ret)
     assert.is_table(captured)
     assert.equals("marks", captured.source)
+    assert.equals(prior, seen_active)
+    assert.equals(opened, r.active_session())
     -- 阶段2 C2: the retired _skip_next_abort counter is replaced by the
     -- navigation-transaction guard. The source hand-off arms one expected
     -- close (reason "replaced") so the stack survives the menu teardown.

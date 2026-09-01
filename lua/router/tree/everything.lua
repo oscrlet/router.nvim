@@ -4,8 +4,9 @@
 -- — volt here), not snacks. Clipboard is prepended as a special item because
 -- the yank-ring is a custom router node, not a snacks source.
 --
--- Backend-specific source compatibility is handled by the configured
--- backend's optional open_source capability.
+-- Backend-specific source compatibility and container handoff are handled by
+-- the configured backend's normal pick path, so Router always receives the
+-- resulting session handle.
 
 -- snacks meta sources that enumerate other catalogs — recursive/useless here.
 local SKIP = {
@@ -60,22 +61,19 @@ return {
           end)
           return nil
         end
-        -- snacks source: open via the configured backend (volt). Deferred so
-        -- it opens after this menu closes; flag the close as a navigation
-        -- (reason "replaced") so the stack survives the hand-off (mirrors the
-        -- action menu).
+        -- Snacks source: open through the same Router-owned backend session
+        -- transaction as registered nodes. Deferred so it opens after this
+        -- menu closes; flag the close as a navigation (reason "replaced") so
+        -- the stack survives the hand-off (mirrors the action menu).
         if item.source_name then
           local router = require("router")
           router._begin_nav("replaced")
           local name = item.source_name
 
-          -- Check if this source is in volt's fallback set (window/state-bound
-          -- sources that must open the real Snacks.picker, not volt).
           vim.schedule(function()
             local backend = require("router.backend")
-            if backend.capability("open_source", name) == nil then
-              backend.pick({ source = name, title = name })
-            end
+            router._adopt_session(backend.pick(
+              { source = name, title = name }, router.active_session()))
           end)
         end
         return nil

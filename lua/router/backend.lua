@@ -653,7 +653,7 @@ end
 
 --- @param opts table  snacks-shape picker opts
 --- @return any | nil   whatever the backend returned (handle / nil)
-function M.pick(opts)
+function M.pick(opts, active_session)
   local cfg = require("router.config").get()
   local backend = (cfg and cfg.backend) or "snacks"
 
@@ -662,14 +662,14 @@ function M.pick(opts)
   -- same snacks-shaped picker opts produced by the renderer, which keeps the
   -- Router core independent of the concrete picker implementation.
   if type(backend) == "table" or registered[backend] then
-    return M.resolve(backend).pick(opts)
+    return M.resolve(backend).pick(opts, active_session)
   end
 
   if backend == "volt" then
     local can, reason = volt_can_handle(opts)
     if can then
       local adapter = require("router.backends.volt")
-      local result, adapter_reason = adapter.pick(opts)
+      local result, adapter_reason = adapter.pick(opts, active_session)
       if adapter_reason then notify_fallback(adapter_reason) else return result end
     else
       notify_fallback(reason or "unknown reason")
@@ -677,8 +677,8 @@ function M.pick(opts)
   end
 
   -- Default / fallback path: snacks.
-  if backend ~= "snacks" then return M.resolve(backend).pick(opts) end
-  return M.resolve("snacks").pick(opts)
+  if backend ~= "snacks" then return M.resolve(backend).pick(opts, active_session) end
+  return M.resolve("snacks").pick(opts, active_session)
 end
 
 function M.pick_used_backend(opts)

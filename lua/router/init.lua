@@ -6,6 +6,20 @@ local tree = require("router.tree")
 local M = {}
 
 M.ctx = ctx_mod.new()
+M._active_session = nil
+
+-- Router owns the backend session handle. Picker implementations may keep an
+-- internal registry for their windows, but lifecycle decisions must target
+-- the handle returned by the Router render transaction rather than rediscover
+-- whichever picker happens to be module-global at the time.
+function M._adopt_session(session)
+  M._active_session = session
+  return M._active_session
+end
+
+function M.active_session()
+  return M._active_session
+end
 
 local function log(msg, lvl)
   vim.notify("[router] " .. msg, lvl or vim.log.levels.INFO)
@@ -158,7 +172,12 @@ function M._chrome_refresh() end
 -- a plain reset + refocus rather than blowing up.
 local function teardown_to_origin()
   local origin_win = M._origin_win
-  pcall(require("router.backend").capability, "abort")
+  local session = M._active_session
+  -- Clear ownership before asking the backend to close. Backend teardown may
+  -- synchronously or asynchronously report `abort` back into Router; making
+  -- this step idempotent prevents that callback from closing a newer session.
+  M._active_session = nil
+  pcall(require("router.backend").capability, "abort", session)
   stack.reset()
   M.ctx = ctx_mod.new()
   if origin_win and vim.api.nvim_win_is_valid(origin_win) then
@@ -227,7 +246,8 @@ end
 -- container hint for `open` (fresh when nothing is up, reuse otherwise).
 -- Lazy + pcall (load-cycle / picker-absent safe); defaults to false.
 local function view_is_alive()
-  local ok, alive = pcall(require("router.backend").capability, "is_alive")
+  local ok, alive = pcall(
+    require("router.backend").capability, "is_alive", M._active_session)
   return ok and alive == true
 end
 
@@ -399,7 +419,7 @@ function M._render_narrow_subset(subset, from_id)
     subset = subset, from_id = from_id, status = status,
     source_root = M.current_source_root(),
     snapshot = { prompt = "" }, frame_ctx = M._last_frame_ctx,
-  })
+  }, M._active_session)
   if applied == nil then
     log("narrow: picker.apply unavailable", vim.log.levels.ERROR)
   end

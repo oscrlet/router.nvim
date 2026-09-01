@@ -138,6 +138,41 @@ describe("router picker backend injection", function()
     package.preload["volt-picker"] = old_preload
   end)
 
+  it("keeps the backend session as Router-owned lifecycle state", function()
+    local session = { id = "session-a" }
+    local seen_alive, seen_abort
+    local router = fresh()
+    router.setup({
+      backend = {
+        name = "owned",
+        pick = function() return session end,
+        is_alive = function(active)
+          seen_alive = active
+          return active == session
+        end,
+        abort = function(active)
+          seen_abort = active
+          return true
+        end,
+      },
+      entry_command = "", entry_keymap = "", explore_command = "",
+      theme = { preset = "classic" },
+    })
+    router.register_node("test.owned", { title = "Owned", items = {} })
+
+    router.navigate({ kind = "open", to_id = "test.owned" })
+    assert.equals(session, router.active_session())
+
+    -- A follow-up open asks the backend about the exact session Router owns;
+    -- it must not discover an unrelated module-global picker singleton.
+    router.navigate({ kind = "open", to_id = "test.owned" })
+    assert.equals(session, seen_alive)
+
+    router.abort()
+    assert.equals(session, seen_abort)
+    assert.is_nil(router.active_session())
+  end)
+
   it("degrades missing optional capabilities without changing the backend", function()
     local picks = 0
     local router = fresh()

@@ -723,7 +723,7 @@ function M.show(node, ctx, snapshot)
   local backend = require("router.backend")
   opts.source_root = backend._source_root(opts)
   router.update_source_root(opts.source_root)
-  backend.pick(opts)
+  router._adopt_session(backend.pick(opts, router.active_session()))
 end
 
 M.invalidate_items_cache = invalidate_items_cache
