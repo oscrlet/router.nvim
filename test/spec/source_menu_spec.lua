@@ -11,6 +11,7 @@ describe("router.tree.source_menu.build", function()
       id     = "demo",
       label  = "Demo",
       footer = function() return { "default" } end,
+      leaf_presentation = { list_density = "compact" },
       items  = {
         { id = "a", label = "Alpha", source = "files" },
         { id = "b", label = "Beta",  source = "grep", footer = function() return { "own" } end },
@@ -36,6 +37,9 @@ describe("router.tree.source_menu.build", function()
     assert.equals("grep",  n.demo_b.source)
     assert.equals("Demo: a", n.demo_a.title)
     assert.is_nil(n.demo_act, "run items must NOT get a leaf node")
+    assert.same({ list_density = "compact" }, n.demo_a.presentation)
+    assert.is_nil(n.demo.presentation,
+      "the source menu must keep the default comfortable Router body")
   end)
 
   it("routes source items to their leaf, run items execute and stay", function()

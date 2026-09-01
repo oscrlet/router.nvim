@@ -559,14 +559,11 @@ local function translate(opts)
           }
         end
         if #hint_items == 0 then return nil end
-        return {
-          placement = hints_cfg.placement or "bottom",
-          mode = hints_cfg.mode or "compact",
-          toggle_key = hints_cfg.toggle_key,
-          cell_aspect = hints_cfg.cell_aspect,
-          icon_rows = hints_cfg.icon_rows,
-          items = hint_items,
-        }
+        -- Project the complete render-neutral component. This lets another
+        -- host reuse Router's semantics and geometry without copying a
+        -- backend-specific subset of the configuration.
+        return require("router.hints").normalize(vim.tbl_deep_extend(
+          "force", vim.deepcopy(hints_cfg), { items = hint_items }))
       end
       out.hints = build_runtime_hints(opts.presentation, nil)
       if hints_cfg.placement == "context" and menu_fn and menu_key and menu_key ~= "" then

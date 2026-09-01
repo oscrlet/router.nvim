@@ -68,7 +68,9 @@ M.defaults = {
   default_preview = nil, -- boolean | string preset name | function
 
   -- Semantic picker presentation. Router owns this state and passes a
-  -- complete normalized value to rendering backends.
+  -- complete normalized value to rendering backends. `list_render` controls
+  -- content detail; `list_density` independently controls one-cell versus
+  -- three-cell target rhythm so individual views can choose their shape.
   presentation = require("router.presentation").defaults,
 
   -- Built-in dir_peek preview backend selection (used by custom-item
@@ -108,8 +110,22 @@ M.defaults = {
     placement = "bottom", -- "left" | "context" | "top" | "bottom" | "hidden"
     mode = "compact",     -- "compact" | "contextual"
     toggle_key = "<C-b>", -- compact suffixes ↔ right-aligned descriptions
-    cell_aspect = 2.0,
-    icon_rows = 3,
+    -- Render-neutral component contract. Router owns disclosure and action
+    -- meaning; Volt, Workbench drawers, and future hosts only project it.
+    component = {
+      form = "rail",
+      modifier = "CTRL",
+      states = { "hidden", "compact", "expanded" },
+      gap = 2,
+      icon_rows = 3,
+      cell_aspect = 2.0,
+      body_padding = 1,
+      divider = true,
+      key_style = "ctrl_suffix",
+      label_align = "left",
+      expand_direction = "left",
+      min_body_width = 24,
+    },
   },
 
   -- Picker color preset. Affects only the chip-related groups and the

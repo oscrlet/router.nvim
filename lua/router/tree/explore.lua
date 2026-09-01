@@ -207,6 +207,7 @@ return {
   nodes = {
     files_explore = {
       title       = "Explore",
+      presentation = { list_density = "compact" },
       source      = "files",
       scopeable   = true,
       diveable    = true,
@@ -216,6 +217,7 @@ return {
     },
     files_explore_flat = {
       title     = "Explore (flat)",
+      presentation = { list_density = "compact" },
       scopeable = true,
       diveable  = true,
       cache     = false,
@@ -229,6 +231,7 @@ return {
     },
     dirs_explore = {
       title       = dirs_title("Explore [dirs]"),
+      presentation = { list_density = "compact" },
       scopeable   = true,
       diveable    = true,
       cache       = false,
@@ -239,6 +242,7 @@ return {
     },
     dirs_explore_flat = {
       title     = dirs_title("Explore (flat) [dirs]"),
+      presentation = { list_density = "compact" },
       scopeable = true,
       diveable  = true,
       cache     = false,

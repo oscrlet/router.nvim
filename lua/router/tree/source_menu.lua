@@ -24,6 +24,8 @@
 --   prefix      leaf-id prefix, default `id .. "_"`.
 --   title       menu title, default `label`.
 --   footer      default leaf footer; per-item `footer` overrides it.
+--   leaf_presentation default Router presentation patch for generated leaves;
+--                per-item `presentation` overrides it.
 --   leaf_title  function(item) -> string; default `label .. ": " .. id`.
 --   nodes       extra hand-written nodes merged into the result (e.g. a custom
 --               items-function node like lsp_symbol_info).
@@ -66,6 +68,7 @@ function M.build(opts)
       source  = it.source,           -- reuse the snacks builtin (content + preview)
       footer  = it.footer or opts.footer,
       actions = it.actions,          -- per-layer decoration; preview is the source's
+      presentation = vim.deepcopy(it.presentation or opts.leaf_presentation),
     }
   end
 

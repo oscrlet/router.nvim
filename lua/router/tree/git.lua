@@ -14,6 +14,7 @@ return source_menu.build({
   id     = "git",
   label  = "Git",
   footer = git_footer,
+  leaf_presentation = { list_density = "compact" },
   items  = {
     { id = "status",   label = "Status (changed files)", source = "git_status" },
     { id = "log",      label = "Log (commits)",          source = "git_log" },

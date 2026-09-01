@@ -27,6 +27,7 @@ local DEFAULT_PRESENTATION = {
   preview = { available = true, visible = true },
   allocation = "balanced",
   list_render = "normal",
+  list_density = "comfortable",
   focus = "list",
 }
 
@@ -115,13 +116,33 @@ describe("router preview presentation state", function()
       router.stack_snapshot()[1].picker_snapshot.presentation.form)
   end)
 
+  it("lets each Router view choose comfortable or compact target density", function()
+    local router, received = fresh()
+    router.register_node("tools", {
+      title = "Tools",
+      items = { { text = "Explorer" }, { text = "Git Status" } },
+      presentation = { list_density = "comfortable" },
+    })
+    router.register_node("tree", {
+      title = "Tree",
+      source = "files",
+      presentation = { list_density = "compact" },
+    })
+
+    router.open("tools")
+    assert.equals("comfortable", received[1].presentation.list_density)
+    router.open("tree")
+    assert.equals("compact", received[2].presentation.list_density)
+  end)
+
   it("resolves config < node < open override without changing source or actions", function()
     local router, received = fresh({
       presentation = {
         preview = { available = true, visible = false },
-        allocation = "list",
-        list_render = "normal",
-        focus = "list",
+      allocation = "list",
+      list_render = "normal",
+      list_density = "comfortable",
+      focus = "list",
       },
     })
     local action = { key = "x", desc = "Keep action", run = function() end }
@@ -133,12 +154,13 @@ describe("router preview presentation state", function()
         preview = { visible = true },
         allocation = "preview",
         list_render = "compact",
+        list_density = "compact",
         focus = "preview",
       },
     })
 
     router.open("layered", nil, nil, {
-      presentation = { list_render = "compact" },
+      presentation = { list_render = "compact", list_density = "comfortable" },
     })
 
     assert.same({
@@ -146,6 +168,7 @@ describe("router preview presentation state", function()
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "preview",
     }, received[1].presentation)
     assert.equals("files", received[1].source)
@@ -164,6 +187,7 @@ describe("router preview presentation state", function()
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "preview",
     }
     router.update_picker_snapshot({ prompt = "alpha query", presentation = runtime })
@@ -189,6 +213,7 @@ describe("router preview presentation state", function()
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "preview",
     }
     router.update_presentation(runtime)
@@ -259,6 +284,7 @@ describe("router preview presentation state", function()
       preview = { available = false, visible = false },
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "list",
     }, received[1].presentation)
     assert.same(received[1].presentation,
@@ -277,6 +303,7 @@ describe("router preview presentation state", function()
       preview_visible = true,
       allocation = "balanced",
       list_render = "full",
+      list_density = "comfortable",
       focus = "list",
     }, translated.presentation)
     assert.same(translated.presentation, translated.snapshot.presentation)
@@ -287,6 +314,7 @@ describe("router preview presentation state", function()
       preview_visible = true,
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "preview",
     })
     assert.same({
@@ -294,6 +322,7 @@ describe("router preview presentation state", function()
       preview = { available = true, visible = true },
       allocation = "preview",
       list_render = "compact",
+      list_density = "comfortable",
       focus = "preview",
     }, router.stack_snapshot()[1].picker_snapshot.presentation)
 
@@ -326,11 +355,11 @@ describe("router preview presentation state", function()
     for _, hint in ipairs(visible) do
       if hint.action then by_action[hint.action] = hint end
     end
-    assert.same({ key = "<C-p>", label = "Preview off", group = "VIEW",
+    assert.same({ key = "<C-p>", suffix = "P", label = "Preview off", group = "VIEW",
       action = "toggle_preview" }, by_action.toggle_preview)
-    assert.same({ key = "<C-e>", label = "Size", group = "VIEW",
+    assert.same({ key = "<C-e>", suffix = "E", label = "Size", group = "VIEW",
       action = "cycle_allocation" }, by_action.cycle_allocation)
-    assert.same({ key = "<C-n>", label = "Inspect", group = "VIEW",
+    assert.same({ key = "<C-n>", suffix = "N", label = "Inspect", group = "VIEW",
       action = "toggle_focus" }, by_action.toggle_focus)
 
     received[1].presentation.preview.visible = false
@@ -394,6 +423,7 @@ describe("router preview presentation state", function()
       preview = { available = true, visible = false },
       allocation = "balanced",
       list_render = "normal",
+      list_density = "comfortable",
       focus = "list",
     }, router.stack_snapshot()[1].picker_snapshot.presentation)
 

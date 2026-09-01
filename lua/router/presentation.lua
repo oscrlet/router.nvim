@@ -9,6 +9,7 @@ M.defaults = {
   preview = { available = true, visible = true },
   allocation = "balanced",
   list_render = "normal",
+  list_density = "comfortable",
   focus = "list",
 }
 
@@ -16,6 +17,7 @@ local ENUMS = {
   form = { overlay = true, drawer = true },
   allocation = { list = true, balanced = true, preview = true },
   list_render = { normal = true, compact = true },
+  list_density = { comfortable = true, compact = true },
   focus = { list = true, preview = true },
 }
 
@@ -23,6 +25,7 @@ local ENUM_LABELS = {
   form = "overlay|drawer",
   allocation = "list|balanced|preview",
   list_render = "normal|compact",
+  list_density = "comfortable|compact",
   focus = "list|preview",
 }
 
@@ -164,6 +167,7 @@ function M.to_backend(state)
     preview_visible = resolved.preview.visible,
     allocation = resolved.allocation,
     list_render = resolved.list_render == "normal" and "full" or "compact",
+    list_density = resolved.list_density,
     focus = resolved.focus,
   }
 end
@@ -179,6 +183,7 @@ function M.from_backend(state)
     preview_visible = true,
     allocation = true,
     list_render = true,
+    list_density = true,
     focus = true,
   }
   for key in pairs(state) do
@@ -209,6 +214,7 @@ function M.from_backend(state)
     },
     allocation = state.allocation,
     list_render = list_render,
+    list_density = state.list_density,
     focus = state.focus,
   })
   return M.finalize(decoded, decoded.preview.available)

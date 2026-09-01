@@ -9,6 +9,7 @@ M.subtrees = {}
 ---@field source? string
 ---@field snacks_format? string  -- render author-supplied items with this snacks source's row formatter (custom-item nodes only)
 ---@field picker_opts? table
+---@field presentation? table -- Router-owned form/content/density preference
 ---@field preview? fun(item:table, ctx:table):any
 ---@field on_confirm? fun(item:table, ctx:table):string|nil
 ---@field actions? table[]

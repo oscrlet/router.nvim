@@ -340,6 +340,7 @@ require("router").setup({
     preview = { available = true, visible = true },
     allocation = "balanced", -- "list" | "balanced" | "preview"
     list_render = "normal",  -- "normal" | "compact"
+    list_density = "comfortable", -- "comfortable" (3 cells) | "compact" (1 cell)
     focus = "list",          -- "list" | "preview"
   },
   -- Chip strip rendering. The node spec field `footer` accepts a
@@ -411,15 +412,59 @@ envelope to the right edge, and removes the Overlay-only breathing row between
 its three-row Query header and body. Form is frame-owned state, so Back and a
 restored snapshot reopen the same presentation.
 
+`presentation.list_render` and `presentation.list_density` are independent.
+The former chooses rich versus shortened formatter output; the latter chooses
+the target's physical grid rhythm. `comfortable` uses a three-cell selection
+block for command/tool menus, while `compact` uses one cell for tree and Git
+views. Both are ordinary per-node presentation fields and survive in-place
+navigation and Back like the form itself.
+
 ```lua
 router.open("tools", nil, nil, {
   presentation = {
     form = "drawer",
     preview = { available = false, visible = false },
+    list_density = "comfortable",
   },
   picker_opts = { width = 43, height = vim.o.lines - 1 },
 })
 ```
+
+### Reusable Hint component
+
+Router owns Hint disclosure and action meaning independently from any picker
+backend. `require("router.hints")` exposes `normalize(spec)`, `layout(spec,
+state)`, and `cycle(state, spec)` so a Drawer, terminal panel, or future Router
+form can project the same `hidden → compact → expanded` grammar.
+
+```lua
+require("router").setup({
+  hints = {
+    placement = "left",
+    toggle_key = "<C-b>",
+    component = {
+      form = "rail",
+      modifier = "CTRL",
+      states = { "hidden", "compact", "expanded" },
+      gap = 2,
+      icon_rows = 3,
+      cell_aspect = 2.0,
+      body_padding = 1,
+      divider = true,
+      key_style = "ctrl_suffix",
+      label_align = "left",
+      expand_direction = "left",
+      min_body_width = 24,
+    },
+  },
+})
+```
+
+Compact renders only key suffixes; Expanded adds the effect labels to the
+left while keeping the suffix column and host geometry fixed. The modifier
+Header remains compact in both visible states. Renderers may override any
+field for another form, but must preserve Hidden as the default and degrade
+Expanded before covering the host's minimum body width.
 
 ### Backend (rendering)
 
