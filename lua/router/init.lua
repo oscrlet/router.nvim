@@ -8,11 +8,138 @@ local M = {}
 M.ctx = ctx_mod.new()
 M._active_session = nil
 
+local surface_coordinator = nil
+local surface_generation = 0
+local pending_surface_edges = {}
+local surface_owner = nil
+local queued_surface_open = nil
+local surface_open_target = nil
+
+local function finish_surface_generation(edge)
+  if not surface_owner or surface_owner.edge ~= edge then return false end
+  surface_owner = nil
+  local queued = queued_surface_open
+  queued_surface_open = nil
+  if queued then
+    M.open(queued.id, queued.ctx_init, queued.snapshot, queued.overrides)
+  end
+  return true
+end
+
+--- Install an optional integration coordinator for cross-backend surfaces.
+--- The coordinator observes construction and semantic commit; it owns the
+--- frontend-ready decision and retires the outgoing surface through the
+--- capability carried by the immutable edge.
+function M.set_surface_coordinator(coordinator)
+  assert(coordinator == nil or type(coordinator) == "table",
+    "surface coordinator must be a table or nil")
+  if coordinator then
+    for _, name in ipairs({ "begin", "semantic_commit", "outgoing_retired" }) do
+      assert(type(coordinator[name]) == "function",
+        "surface coordinator must provide " .. name .. "(edge)")
+    end
+  end
+  surface_generation = surface_generation + 1
+  pending_surface_edges = {}
+  surface_owner = nil
+  queued_surface_open = nil
+  surface_open_target = nil
+  surface_coordinator = coordinator
+end
+
+-- Backend-adapter seam. Public integrations install a coordinator above;
+-- concrete adapters create an edge only after constructing the incoming
+-- surface. Returns false when the opt-in coordinator is disabled.
+function M._begin_surface_handoff(direction, incoming, outgoing, retire, rollback)
+  local coordinator = surface_coordinator
+  if not coordinator then return false end
+
+  surface_generation = surface_generation + 1
+  local id = surface_generation
+  local state = {
+    committed = false,
+    ready = false,
+    retired = false,
+    rolled_back = false,
+    staged_target = incoming,
+  }
+  local identity = {
+    id = id,
+    backend = "volt",
+    direction = direction,
+    incoming = incoming,
+    outgoing = outgoing,
+  }
+  local edge
+  identity.target_ready = function()
+    if id ~= surface_generation or state.ready or state.retired
+        or state.rolled_back then
+      return false
+    end
+    state.ready = true
+    M._active_session = state.staged_target
+    state.committed = true
+    coordinator.semantic_commit(edge)
+    return true
+  end
+  identity.retire_outgoing = function()
+    if id ~= surface_generation or not state.committed or state.retired
+        or state.rolled_back then
+      return false
+    end
+    state.retired = true
+    retire()
+    coordinator.outgoing_retired(edge)
+    finish_surface_generation(edge)
+    return true
+  end
+  identity.rollback_incoming = function(reason)
+    if id ~= surface_generation or state.retired or state.rolled_back then
+      return false
+    end
+    state.rolled_back = true
+    rollback(reason)
+    if M._active_session == incoming then M._active_session = outgoing end
+    if type(coordinator.incoming_rolled_back) == "function" then
+      coordinator.incoming_rolled_back(edge, reason)
+    end
+    finish_surface_generation(edge)
+    return true
+  end
+  edge = setmetatable({}, {
+    __index = identity,
+    __newindex = function()
+      error("surface edge identity is immutable", 2)
+    end,
+    __metatable = false,
+  })
+  surface_owner = {
+    edge = edge,
+    target = surface_open_target or incoming,
+    rollback_requested = false,
+  }
+  pending_surface_edges[incoming] = {
+    id = id,
+    edge = edge,
+    state = state,
+    coordinator = coordinator,
+  }
+  coordinator.begin(edge)
+  return true
+end
+
 -- Router owns the backend session handle. Picker implementations may keep an
 -- internal registry for their windows, but lifecycle decisions must target
 -- the handle returned by the Router render transaction rather than rediscover
 -- whichever picker happens to be module-global at the time.
 function M._adopt_session(session)
+  local pending = pending_surface_edges[session]
+  if pending then
+    pending_surface_edges[session] = nil
+    if pending.id ~= surface_generation then return M._active_session end
+    if pending.state.rolled_back then return M._active_session end
+    return M._active_session
+  end
   M._active_session = session
   return M._active_session
 end
@@ -62,6 +189,20 @@ end
 function M.open(id, ctx_init, snapshot, overrides)
   if not tree.has(id) then
     log(("unknown node: %s"):format(id), vim.log.levels.ERROR)
+    return
+  end
+  if surface_owner then
+    if surface_owner.target == id then return end
+    queued_surface_open = {
+      id = id,
+      ctx_init = ctx_init,
+      snapshot = snapshot,
+      overrides = overrides,
+    }
+    if not surface_owner.rollback_requested then
+      surface_owner.rollback_requested = true
+      surface_owner.edge.rollback_incoming("superseded")
+    end
     return
   end
   -- Crossing a layer boundary invalidates the current query: moving forward
@@ -133,7 +274,12 @@ function M.open(id, ctx_init, snapshot, overrides)
   -- 阶段2 Commit 4: the picker_apply stage goes through the injectable
   -- applier seam (default = renderer). navigate wraps this in a transaction;
   -- direct M.open callers get the same render with the default applier.
-  M._picker_applier(node, M.ctx, snapshot, M._last_frame_ctx)
+  local previous_target = surface_open_target
+  surface_open_target = id
+  local ok, err = pcall(
+    M._picker_applier, node, M.ctx, snapshot, M._last_frame_ctx)
+  surface_open_target = previous_target
+  if not ok then error(err, 0) end
 end
 
 function M.replace(id, snapshot)

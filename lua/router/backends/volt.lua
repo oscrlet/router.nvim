@@ -18,13 +18,16 @@ local function handoff_call(handoff, phase, incoming, outgoing, release)
   end
 end
 
-local function release_outgoing(picker, active_session)
-  if is_volt_session(active_session) and type(picker.destroy) == "function" then
-    picker.destroy(active_session, "replaced")
-  elseif type(active_session) == "table"
-      and type(active_session.close) == "function" then
-    pcall(active_session.close, active_session)
+local function release_session(picker, session, reason)
+  if is_volt_session(session) and type(picker.destroy) == "function" then
+    picker.destroy(session, reason)
+  elseif type(session) == "table" and type(session.close) == "function" then
+    pcall(session.close, session, reason)
   end
+end
+
+local function release_outgoing(picker, active_session)
+  release_session(picker, active_session, "replaced")
 end
 
 local function perform_handoff(picker, spec, incoming, outgoing)
@@ -40,6 +43,16 @@ local function perform_handoff(picker, spec, incoming, outgoing)
   if handoff_call(spec, "prepare", incoming, outgoing, release) ~= false then
     release()
   end
+end
+
+local function begin_surface_handoff(direction, incoming, outgoing, retire,
+    rollback)
+  local ok, router = pcall(require, "router")
+  if not ok or type(router._begin_surface_handoff) ~= "function" then
+    return false
+  end
+  return router._begin_surface_handoff(
+    direction, incoming, outgoing, retire, rollback)
 end
 
 function M.picker()
@@ -127,7 +140,11 @@ function M.pick(opts, active_session)
         "fallback source requires Snacks.picker.pick")
       incoming = Snacks.picker.pick(source, opts)
     end
-    perform_handoff(picker, handoff, incoming, active_session)
+    if not begin_surface_handoff("volt_to_native", incoming, active_session,
+        function() release_outgoing(picker, active_session) end,
+        function(reason) release_session(picker, incoming, reason) end) then
+      perform_handoff(picker, handoff, incoming, active_session)
+    end
     return incoming
   end
 
@@ -145,7 +162,11 @@ function M.pick(opts, active_session)
   -- inverse handoff. Dispose the exact predecessor only after the complete
   -- Volt generation has been built (and, when supplied, promoted by hook).
   if active_session ~= nil and not is_volt_session(active_session) then
-    perform_handoff(picker, handoff, incoming, active_session)
+    if not begin_surface_handoff("native_to_volt", incoming, active_session,
+        function() release_outgoing(picker, active_session) end,
+        function(reason) release_session(picker, incoming, reason) end) then
+      perform_handoff(picker, handoff, incoming, active_session)
+    end
   else
     handoff_call(handoff, "prepare", incoming, active_session)
     handoff_call(handoff, "commit", incoming, active_session)
