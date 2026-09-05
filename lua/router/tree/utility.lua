@@ -78,11 +78,9 @@ return {
       footer = mode_chips("notifications"),
     },
 
-    utility_pickers = {
-      title  = "All Pickers",
-      source = "pickers",
-      footer = mode_chips("pickers"),
-    },
+    -- Compatibility entry: reuse the canonical catalog, including its
+    -- Router-node navigation, rather than Snacks' nested picker launcher.
+    utility_pickers = vim.deepcopy(require("router.tree.everything").nodes.everything),
 
     utility_lines = {
       title  = "Lines (current buffer)",

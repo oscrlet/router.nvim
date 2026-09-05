@@ -61,20 +61,17 @@ return {
           end)
           return nil
         end
-        -- Snacks source: open through the same Router-owned backend session
-        -- transaction as registered nodes. Deferred so it opens after this
-        -- menu closes; flag the close as a navigation (reason "replaced") so
-        -- the stack survives the hand-off (mirrors the action menu).
+        -- Every catalog source is a normal Router leaf. Returning its node id
+        -- uses the same navigation, presentation and backend projection as
+        -- curated nodes; calling backend.pick here would bypass that policy.
         if item.source_name then
           local router = require("router")
-          router._begin_nav("replaced")
           local name = item.source_name
-
-          vim.schedule(function()
-            local backend = require("router.backend")
-            router._adopt_session(backend.pick(
-              { source = name, title = name }, router.active_session()))
-          end)
+          local id = "everything_source_" .. name
+          if not require("router.tree").has(id) then
+            router.register_node(id, { source = name, title = name })
+          end
+          return id
         end
         return nil
       end,
