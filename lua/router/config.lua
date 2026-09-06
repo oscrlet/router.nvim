@@ -155,10 +155,18 @@ M.defaults = {
 }
 
 M.values = vim.deepcopy(M.defaults)
+local view
+local projected
+
+function M.set_view(spec)
+  view = spec
+  projected = nil
+end
 
 local _title_deprecation_notified = false
 
 function M.setup(user)
+  projected = nil
   M.values = vim.tbl_deep_extend("force", M.defaults, user or {})
   M.values.presentation = require("router.presentation").resolve(
     M.values.presentation)
@@ -178,7 +186,14 @@ function M.setup(user)
 end
 
 function M.get()
-  return M.values
+  if not view then return M.values end
+  if not projected then
+    projected = vim.tbl_deep_extend('force', vim.deepcopy(M.values), view.options or {})
+    if view.decorate_backend then
+      projected.backend = view.decorate_backend(require('router.backend').resolve(M.values.backend))
+    end
+  end
+  return projected
 end
 
 return M

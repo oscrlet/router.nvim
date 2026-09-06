@@ -1,0 +1,21 @@
+vim.opt.runtimepath:prepend(vim.fn.getcwd())
+local router = require('router')
+router.setup({theme={preset='classic'},entry_keymap=false,entry_command=false,
+  backend={name='test',pick=function() return {} end},
+  presentation={list_density='compact'}})
+local detach = router.attach_view('host', {options={presentation={list_density='comfortable'}}})
+router.register_node('view-test',{title='View test',items={}})
+router.open('view-test')
+assert(router.current_presentation().list_density == 'comfortable')
+assert(not pcall(router.attach_view, 'other', {}), 'different owners must conflict')
+local replacement = router.attach_view('host', {options={presentation={list_density='compact'}}})
+assert(detach() == false, 'old detach must not remove a replacement')
+assert(replacement() == true)
+router.abort()
+router.open('view-test')
+assert(router.current_presentation().list_density == 'compact')
+assert(replacement() == false)
+assert(not pcall(router.attach_view,'host',{options={subtrees={}}}),
+  'view attachment must not change navigation configuration')
+assert(package.loaded.workbench == nil)
+print('Router view ownership: ok')

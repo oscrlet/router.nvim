@@ -9,6 +9,42 @@ M.ctx = ctx_mod.new()
 M._active_session = nil
 
 local surface_coordinator = nil
+local view_owner
+local view_generation = 0
+local view_previous_coordinator
+
+---Attach presentation policy without repeating Router setup or replacing Nodes.
+function M.attach_view(owner, spec)
+  assert(type(owner) == 'string' and owner ~= '', 'view owner must be a non-empty string')
+  assert(not view_owner or view_owner == owner, 'Router view already owned by ' .. tostring(view_owner))
+  assert(type(spec) == 'table', 'view spec must be a table')
+  for key in pairs(spec) do
+    assert(({options=true,decorate_backend=true,coordinator=true})[key], 'unknown view field: ' .. key)
+  end
+  for key in pairs(spec.options or {}) do
+    assert(({presentation=true,hints=true,keys=true,picker=true})[key], 'not a view option: ' .. key)
+  end
+  for key in pairs((spec.options or {}).keys or {}) do
+    assert(({preview_toggle=true,allocation_cycle=true,preview_focus=true})[key],
+      'not a presentation key: ' .. key)
+  end
+  assert(not spec.decorate_backend or type(spec.decorate_backend) == 'function',
+    'decorate_backend must be a function')
+  if not view_owner then view_previous_coordinator = surface_coordinator end
+  M.set_surface_coordinator(spec.coordinator)
+  view_owner = owner
+  view_generation = view_generation + 1
+  local generation = view_generation
+  config.set_view(spec)
+  return function()
+    if generation ~= view_generation or view_owner ~= owner then return false end
+    config.set_view(nil)
+    if surface_coordinator == spec.coordinator then M.set_surface_coordinator(view_previous_coordinator) end
+    view_owner, view_previous_coordinator = nil, nil
+    view_generation = view_generation + 1
+    return true
+  end
+end
 local surface_generation = 0
 local pending_surface_edges = {}
 local surface_owner = nil
