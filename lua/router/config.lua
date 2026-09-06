@@ -32,6 +32,10 @@ M.defaults = {
     abort        = "<C-c>",      -- close the complete Router Session from any depth
     change_scope = "<M-s>",
     dive         = "<C-l>",
+    -- Optional Normal-only tree directions. Set dive=false to reserve its
+    -- modified key for query editing in Insert mode.
+    normal_dive  = nil,
+    normal_back  = nil,
     flat_toggle  = "<C-r>",
     preview_toggle   = "<C-p>",
     allocation_cycle = "<C-e>",

@@ -109,8 +109,19 @@ function M.open(opts)
   vim.api.nvim_create_autocmd('CursorMoved', {
     group = group, buffer = buf, callback = sync_selection,
   })
-  for key, delta in pairs({ j = 1, k = -1, ['<Down>'] = 1, ['<Up>'] = -1 }) do
+  local nav = opts.navigation or {}
+  for key, delta in pairs({ [nav.down or 'j'] = 1, [nav.up or 'k'] = -1,
+      ['<Down>'] = 1, ['<Up>'] = -1 }) do
     vim.keymap.set('n', key, function() move(delta) end, { buffer = buf })
+  end
+  if nav.control_up then
+    for key, delta in pairs({ [nav.control_up] = -1, [nav.control_down] = 1,
+        ['<C-Up>'] = -1, ['<C-Down>'] = 1 }) do
+      vim.keymap.set('n', key, function() move(delta) end, { buffer = buf })
+    end
+    vim.keymap.set('n', '<Tab>', '<Nop>', { buffer = buf })
+    -- A read-only menu has no query editor to enter.
+    vim.keymap.set('n', nav.insert, '<Nop>', { buffer = buf })
   end
   vim.keymap.set('n', '<CR>', function()
     sync_selection()

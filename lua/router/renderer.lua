@@ -294,8 +294,16 @@ function M._build_actions(node, node_id, router)
       router.update_picker_snapshot(M.snapshot(picker))
       M._dive(item or {}, router)
     end
-    keys[keys_cfg.dive or "<C-l>"] =
-      { "router_dive", mode = mode, desc = "Dive into directory" }
+    if keys_cfg.dive ~= false then
+      keys[keys_cfg.dive or "<C-l>"] =
+        { "router_dive", mode = mode, desc = "Dive into directory" }
+    end
+    if keys_cfg.normal_dive then
+      keys[keys_cfg.normal_dive] = { 'router_dive', mode = 'n', desc = 'Dive into directory' }
+    end
+    if keys_cfg.normal_back then
+      keys[keys_cfg.normal_back] = { 'router_go_back', mode = 'n', desc = 'Parent directory' }
+    end
   end
 
   return actions, keys, key_meta
