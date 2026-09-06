@@ -6,7 +6,17 @@ navigable tree behind a single entry command.
 
 ## Preview
 
-![router.nvim demo](docs/demo.png)
+![Router root menu, dark](docs/demo-dark.png)
+
+<details>
+<summary>Light theme</summary>
+
+![Router root menu, light](docs/demo-light.png)
+
+</details>
+
+Actual Router + Volt backend captures with Workbench's presentation/theme attached;
+the default Snacks backend has its own appearance. [Capture notes](docs/PREVIEWS.md).
 
 > An animated walkthrough can be recorded with `scripts/record_demo.sh`.
 
@@ -67,12 +77,12 @@ With lazy.nvim:
 
 ```lua
 {
-  "folke/snacks.nvim",
-  priority = 1000,
+  "oscrlet/router.nvim",
+  dependencies = { "folke/snacks.nvim" },
   lazy = false,
-  opts = { picker = { enabled = true } },
-  config = function(_, opts)
-    require("snacks").setup(opts)
+  config = function()
+    -- If the host already configures Snacks, enable picker there instead.
+    require("snacks").setup({ picker = { enabled = true } })
     require("router").setup({
       entry_command = "Router",
       entry_keymap  = "<leader><leader>",
@@ -92,6 +102,10 @@ For local development, point lazy at the checkout:
 ```
 
 ## Usage
+
+The keys below describe the default **Snacks backend**. With Volt, configure
+`go_back = "<C-o>"` and `action_menu = "<C-]>"` to avoid input-editing conflicts.
+Host-specific ijkl or other navigation mappings are not Router defaults.
 
 - `:Router` opens the root menu.
 - `:Router <node_id>` opens a specific node directly.
@@ -656,6 +670,28 @@ keymaps written as `<cmd> Router foo <CR>` (with stray spaces around
 
 ## Theme integration
 
+### Workbench composition and reusable forms
+
+Router owns route state, Back/restore, presentation state and reusable physical
+forms; Workbench supplies theme, layout policy and surface coordination. Neither
+Workbench nor Workspace is required for standalone Router.
+
+Configure Router once, then call Workbench setup with `integrations.router=true`.
+Workbench uses `router.attach_view(id, spec)` to attach its policy to **all**
+Router entries, including direct commands and nested navigation. Do not copy
+Workbench presentation tables into individual nodes or call Router setup again.
+`attach_view` returns a detach callback.
+
+`require("router.forms")` provides `floating(opts)`, `is_alive(handle)`,
+`destroy(handle, reason)` for Volt-backed standalone menus, and `open(opts)` for
+an embedded list with a caller-provided `container`. Embedded forms do not own
+business actions or application theme; their caller owns the parent lifetime.
+
+See [dependency and license notes](DEPENDENCIES.md). Workbench itself currently
+has no published remote; install that optional integration from a local checkout.
+
+### Optional Base46 adapter
+
 `router.theme.base46.apply()` maps the active NvChad `base_30` palette
 to every `SnacksPicker*` highlight group. Opt in from your theme
 post-hook:
@@ -678,4 +714,6 @@ Returns `false` if `base46` is not on the runtime path.
 
 ## License
 
-MIT
+[MIT](LICENSE) for this repository's code. External dependencies retain their
+own licenses, including Apache-2.0 for Snacks and GPL-3.0 for optional Volt.
+See [DEPENDENCIES.md](DEPENDENCIES.md) before distributing a combined bundle.
