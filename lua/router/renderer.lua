@@ -201,6 +201,7 @@ function M._build_actions(node, node_id, router)
 
   if node.on_confirm then
     actions.confirm = function(picker, item)
+      if item and item.disabled then return end
       router.update_picker_snapshot(M.snapshot(picker))
       local next_id = safe_call(node.on_confirm, item, router.ctx)
       if next_id then
@@ -457,9 +458,10 @@ function M.show_scope_menu(parent_node_id, router)
     vim.notify("[router] snacks.picker not available", vim.log.levels.ERROR)
     return
   end
-  local Scope = require("router.scope")
+  local node = require("router.tree").get(parent_node_id)
+  local scopes = node and node.scopes
   local items = {}
-  for i, o in ipairs(Scope.all()) do
+  for i, o in ipairs(scopes or require("router.scope").all()) do
     items[#items + 1] = { idx = i, id = o.id, label = o.label, text = o.label, get = o.get }
   end
 
@@ -475,6 +477,15 @@ function M.show_scope_menu(parent_node_id, router)
       return { { it.label, "SnacksPickerLabel" } }
     end,
     on_choice = function(it)
+        if scopes and it then
+          if it.id == parent_node_id then return end
+          local session = router.active_session()
+          local snap = session and session.snapshot and session.snapshot() or {}
+          local selected = session and session.current and session.current()
+          router.update_picker_snapshot({ prompt = snap.pattern, selected_id = selected and selected.id })
+          if node.parent_scope == it.id and router.depth() > 1 then return router.go_back() end
+          return router.open(it.id, nil, { prompt = snap.pattern or "" })
+        end
         if not it or not it.get then return end
         it.get(function(dirs, chip)
           if not dirs or #dirs == 0 then
@@ -506,6 +517,7 @@ function M.show(node, ctx, snapshot)
   local opts = {
     title = title,
     pattern = snapshot and snapshot.prompt or nil,
+    selected_id = snapshot and snapshot.selected_id or nil,
     presentation = vim.deepcopy(node.presentation),
     presentation_keys = {
       toggle_preview = cfg.keys and cfg.keys.preview_toggle or nil,

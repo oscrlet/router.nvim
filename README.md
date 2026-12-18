@@ -172,6 +172,10 @@ Register at setup time:
 require("router").register_subtree("myplugin", require("myplugin.subtree"))
 ```
 
+### Search scopes with the Volt backend
+
+A node with `scopeable = true` can provide `scopes = { { id = "node_id", label = "Scope name" }, ... }`. The scope menu opens the target node with the current prompt. Back restores the parent query and selected item ID. Set the child’s `parent_scope` to the parent node ID to pop that frame when selected. Omit `scopes` for directory selection. A node can provide a ranked, cancellable result source via `picker_opts.live_finder(pattern, publish)` and a per-view hint preference via `picker_opts.hints`. Rows with `disabled = true` remain readable in the preview.
+
 ## Registering a source (`register_source`)
 
 For one-off entries you don't want to hand-build a node/subtree for,

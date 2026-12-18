@@ -209,6 +209,8 @@ local function translate(opts)
     title       = title_text,
     items       = opts.items,
     finder      = volt_finder,
+    live_finder = opts.live_finder,
+    selected_id = opts.selected_id,
     format      = opts.format,
     snacks_format = opts.snacks_format,
     -- Router keeps exact file scopes distinct from directory scopes. Volt's
@@ -231,10 +233,13 @@ local function translate(opts)
     -- router._consume_expected_close() yields the expected reason (suppressing
     -- abort). With no explicit reason and no pending transaction, a genuine
     -- close → abort.
-    on_close = function(reason)
+    on_close = function(reason, view_id)
       local ok_router, router = pcall(require, "router")
       if not ok_router then return end
+      -- A deferred dismissal may arrive after a new picker already opened.
+      local active = view_id and router.active_session()
       reason = reason or router._consume_expected_close() or "abort"
+      if active and active.id ~= view_id then return end
       router._dispatch_close(reason)
     end,
     -- preview routing:
@@ -489,7 +494,7 @@ local function translate(opts)
 
     -- Semantic Hint Bar model. Router owns capability/order/labels; the
     -- backend only decides how this non-focusable region is rendered.
-    local hints_cfg = (require("router.config").get().hints or {})
+    local hints_cfg = vim.tbl_extend("force", require("router.config").get().hints or {}, opts.hints or {})
     if hints_cfg.placement ~= "hidden" then
       table.sort(mapped, function(a, b) return tostring(a.key) < tostring(b.key) end)
       local back_key = name_to_key.router_go_back

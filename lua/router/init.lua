@@ -752,18 +752,11 @@ function M.go_back()
       overrides.breadcrumb_label = prev.label
       overrides.breadcrumb_chip = prev.chip
     end
-    -- Clear the prompt on back. The previous frame's snapshot.prompt is the
-    -- query the user typed before they dove forward; restoring it would
-    -- re-apply that filter at the upper level, which feels like the layer
-    -- "didn't reset" — counter to the user's mental model of <C-o> as a
-    -- fresh return to that layer. Cursor / selected indices in the
-    -- snapshot are still useful for highlighting where the user came from,
-    -- so keep them and only drop the prompt.
-    local snap_for_back = prev.picker_snapshot
-    if type(snap_for_back) == "table" then
+    -- Directory navigation resets its filter. Search scopes instead restore
+    -- the exact parent prompt and selected result.
+    local snap_for_back = prev.picker_snapshot or {}
+    if not (node and node.scopes) then
       snap_for_back = vim.tbl_extend("force", {}, snap_for_back, { prompt = "" })
-    else
-      snap_for_back = { prompt = "" }
     end
     M.open(prev.id, nil, snap_for_back, overrides)
   end)
